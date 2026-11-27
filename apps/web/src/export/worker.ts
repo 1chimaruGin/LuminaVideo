@@ -27,11 +27,16 @@ import type { BlurOut, PlanStickerOut } from '@lumina/client'
 import {
   backdrop,
   blurIn,
+  card,
   blurOn,
   coverCrop,
   frameTimes,
   markRect,
+  behindPicture,
+  framePictures,
+  middleBand,
   pictureRect,
+  sidePanels,
   stickerMoment,
   stickerOn,
   timedAt,
@@ -56,10 +61,16 @@ const post = (m: FromWorker, transfer: Transferable[] = []) =>
 const init = (l: { credentials: boolean }): RequestInit =>
   l.credentials ? { credentials: 'include' } : { credentials: 'omit' }
 
+/**
+ * A whole file the export needs — a caption, a sticker, a picture — fetched past the browser's
+ * cache: a picture the editor showed in an `<img>` is cached for a year without the CORS
+ * headers this fetch needs, and handed back, it failed the export with "Failed to fetch".
+ * Each is fetched once an export.
+ */
 async function blobOf(links: Links, id: string): Promise<Blob> {
   const link = links[id]
   if (!link) throw new Error(`no link for ${id}`)
-  const r = await fetch(link.url, init(link))
+  const r = await fetch(link.url, { ...init(link), cache: 'reload' })
   if (!r.ok) throw new Error(`a file could not be fetched (${r.status})`)
   return r.blob()
 }
@@ -160,9 +171,7 @@ async function makeInto(
   const backCtx = back.getContext('2d')!
   const blurred = new OffscreenCanvas(small.w, small.h)
   const blurredCtx = blurred.getContext('2d')!
-  //: `eq=brightness=-0.12` on the server is a shift; a filter can only scale, and this is the
-  //: nearest a canvas comes to it.
-  blurredCtx.filter = `blur(${small.sigma}px) brightness(0.88)`
+  blurredCtx.filter = small.filter
 
   const output = new Output({
     format: new Mp4OutputFormat({ fastStart: writable ? false : 'in-memory' }),
@@ -211,6 +220,21 @@ async function makeInto(
   const cover = plan.cover ? blurIn(plan.cover, { x: 0, y: 0, w: plan.width, h: plan.height }, Math.min(plan.width, plan.height), 1) : null
   const mark = plan.mark ? await createImageBitmap(await blobOf(links, plan.mark.asset_id)) : null
   const markAt = plan.mark && mark ? markRect(plan, plan.mark, mark.width, mark.height) : null
+  //: The side panels' and the background's pictures, decoded once: the same under every frame.
+  const panelImages = new Map<string, ImageBitmap>()
+  for (const id of framePictures(plan)) {
+    if (!panelImages.has(id)) panelImages.set(id, await createImageBitmap(await blobOf(links, id)))
+  }
+  const sizeOf = (id: string | null) => {
+    const b = id ? panelImages.get(id) : undefined
+    return b ? { w: b.width, h: b.height } : undefined
+  }
+  const behind = behindPicture(plan)
+  const behindImage = behind ? (panelImages.get(behind) ?? null) : null
+  const pictureSizes = {
+    top: sizeOf(plan.framing.top_image || null),
+    bottom: sizeOf(plan.framing.bottom_image || null),
+  }
 
   await output.start()
 
@@ -218,6 +242,8 @@ async function makeInto(
     const frames = frameTimes(plan)
     const fill = plan.framing.background === 'color' ? plan.framing.color : '#000000'
     const flip = plan.framing.flip === true
+    const edge = card(plan)
+    const middle = middleBand(plan)
     let shown = -1
     let shownImage: ImageBitmap | null = null
     let searchFrom = 0
@@ -247,29 +273,80 @@ async function makeInto(
             //: `hflip` before the backdrop is made.
             ctx.save()
             if (flip) ctx.setTransform(-1, 0, 0, 1, plan.width, 0)
-            ctx.drawImage(blurred, 0, 0, plan.width, plan.height)
+            ctx.drawImage(blurred, middle.x, middle.y, middle.w, middle.h)
             ctx.restore()
+          } else if (behindImage) {
+            //: The background picture covering the middle band, centred, on black, never
+            //: mirrored — `place`'s `movie` cover.
+            const c = coverCrop(behindImage.width, behindImage.height, middle.w, middle.h)
+            ctx.fillStyle = '#000000'
+            ctx.fillRect(middle.x, middle.y, middle.w, middle.h)
+            ctx.drawImage(behindImage, c.x, c.y, c.w, c.h, middle.x, middle.y, middle.w, middle.h)
           }
           const r = pictureRect(plan, sw, sh)
-          //: Mirrored about the picture's own middle — the box it sits in is the same either
-          //: way — with its blur regions inside the mirror, on what they cover.
-          ctx.save()
-          if (flip) ctx.setTransform(-1, 0, 0, 1, 2 * r.x + r.w, 0)
-          sample.draw(ctx, r.x, r.y, r.w, r.h)
-          //: The regions blurred on this upload, at this moment of it: the whole picture drawn
-          //: again blurred, inside each region's outline — so the blur has the picture around
-          //: the region to spread from, as the server's margin gives it.
-          for (const blur of p.blurs) {
-            if (!blurOn(blur, frame.source)) continue
-            const b = blurIn(blur, r, Math.min(sw, sh), r.w / sw)
+          /** The upload at `at`, mirrored about its own middle if it is, with its blur regions
+           *  at this moment of it — the picture, or a side panel's. */
+          const picture = (at: Rect) => {
             ctx.save()
-            outline(ctx, b, blur.shape)
-            ctx.clip()
-            ctx.filter = `blur(${b.radius}px)`
+            if (flip) ctx.setTransform(-1, 0, 0, 1, 2 * at.x + at.w, 0)
+            sample.draw(ctx, at.x, at.y, at.w, at.h)
+            //: The regions blurred on this upload, at this moment of it: the whole picture
+            //: drawn again blurred, inside each region's outline — so the blur has the picture
+            //: around the region to spread from, as the server's margin gives it.
+            for (const blur of p.blurs) {
+              if (!blurOn(blur, frame.source)) continue
+              const b = blurIn(blur, at, Math.min(sw, sh), at.w / sw)
+              ctx.save()
+              outline(ctx, b, blur.shape)
+              ctx.clip()
+              ctx.filter = `blur(${b.radius}px)`
+              sample.draw(ctx, at.x, at.y, at.w, at.h)
+              ctx.restore()
+            }
+            ctx.restore()
+          }
+          //: The card and the picture kept inside the middle band, as the server frames them
+          //: there — the whole frame without panels.
+          ctx.save()
+          ctx.beginPath()
+          ctx.rect(middle.x, middle.y, middle.w, middle.h)
+          ctx.clip()
+          //: The card under the picture, as the server lays it: the picture's own colours
+          //: blurred out past its edges, then the border round it.
+          if (edge.glow) {
+            ctx.save()
+            if (flip) ctx.setTransform(-1, 0, 0, 1, 2 * r.x + r.w, 0)
+            ctx.filter = `blur(${edge.glow}px)`
             sample.draw(ctx, r.x, r.y, r.w, r.h)
             ctx.restore()
           }
+          if (edge.border) {
+            const b = edge.border
+            ctx.fillStyle = edge.color
+            ctx.fillRect(r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b)
+          }
+          //: Mirrored about the picture's own middle — the box it sits in is the same either
+          //: way — with its blur regions inside the mirror, on what they cover.
+          picture(r)
           ctx.restore()
+          //: Three panels: above and below, each covering its band — the same moment, or the
+          //: picture put there, on black and never mirrored or blurred, as the server lays it.
+          for (const s of sidePanels(plan, sw, sh, pictureSizes)) {
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(s.band.x, s.band.y, s.band.w, s.band.h)
+            ctx.clip()
+            const image = s.image ? panelImages.get(s.image) : undefined
+            if (s.fill) {
+              ctx.fillStyle = s.fill
+              ctx.fillRect(s.band.x, s.band.y, s.band.w, s.band.h)
+            } else if (image) {
+              ctx.fillStyle = '#000000'
+              ctx.fillRect(s.band.x, s.band.y, s.band.w, s.band.h)
+              ctx.drawImage(image, s.picture.x, s.picture.y, s.picture.w, s.picture.h)
+            } else picture(s.picture)
+            ctx.restore()
+          }
           sample.close()
         }
         //: The footage's own subtitles hidden: the framed picture, blurred, under the cover.
@@ -281,7 +358,9 @@ async function makeInto(
           ctx.drawImage(canvas, 0, 0)
           ctx.restore()
         }
-        const layerNow = timedAt(plan.layers ?? [], frame.at, layerFrom)
+        //: What is on the picture follows the video as laid out (`shown`), which stands still
+        //: through a hold; the frame's own time (`at`) does not.
+        const layerNow = timedAt(plan.layers ?? [], frame.shown, layerFrom)
         if (layerNow !== layerShown) {
           layerImage?.close()
           layerImage = layerNow >= 0 ? await createImageBitmap(layers[layerNow]!) : null
@@ -290,11 +369,11 @@ async function makeInto(
         }
         if (layerImage) ctx.drawImage(layerImage, 0, 0, plan.width, plan.height)
         ;(plan.stickers ?? []).forEach((s, n) => {
-          if (!stickerOn(s, frame.at)) return
-          const image = frameAt(stickers[n]!, stickerMoment(s, frame.at, stickers[n]!.length))
+          if (!stickerOn(s, frame.shown)) return
+          const image = frameAt(stickers[n]!, stickerMoment(s, frame.shown, stickers[n]!.length))
           if (image) ctx.drawImage(image, s.x, s.y)
         })
-        const now = timedAt(plan.captions, frame.at, searchFrom)
+        const now = timedAt(plan.captions, frame.shown, searchFrom)
         if (now !== shown) {
           shownImage?.close()
           shownImage = now >= 0 ? await createImageBitmap(captions[now]!) : null

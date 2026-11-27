@@ -150,7 +150,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
     async def check(image, say, picture, cast, things=None, look=""):
         return rc.Verdict()
 
-    async def rc_lines(texts, *, language, voice):
+    async def rc_lines(texts, *, language, voice, on_said=None):
         asked["said"].append(list(texts))
         return [b"\0\0" * speak.RATE * 2 for _ in texts]
 

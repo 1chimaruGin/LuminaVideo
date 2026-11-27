@@ -22,13 +22,19 @@ from typing import Any
 from lumina.config import get_settings
 from lumina.domain.jobs import Pool, Stage
 from lumina.execution import pipeline
+from lumina.execution.stages import speaking
 from lumina.workers.light import chain_steps, stage_handler
 from lumina.workers.runner import Worker, serve
 
 
 def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]]:
-    """What this pool runs: the steps of a chain that are listening (`Stage.AUDIO`)."""
-    return {s: stage_handler(pipeline.step) for s in chain_steps(Pool.ASR)}
+    """What this pool runs: the steps of a chain that are listening (`Stage.AUDIO`), and a
+    dubbed upload's voices taken out of its sound — the voice phase's first step, or queued
+    on its own when the creator asks to keep that sound (`speaking.background_job`)."""
+    return {
+        **{s: stage_handler(pipeline.step) for s in chain_steps(Pool.ASR)},
+        Stage.SEPARATE: stage_handler(pipeline.handler_or(speaking.background_job)),
+    }
 
 
 async def main() -> None:

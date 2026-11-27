@@ -72,16 +72,69 @@ class DubMusic(BaseModel):
     end_ms: int | None = Field(default=None, ge=0)
 
 
+#: The most a typed voice-over says: a comment, not a script — half a minute or so.
+VOICEOVER_CHARS = 300
+#: The most voice-overs one video has.
+MAX_VOICEOVERS = 200
+
+
+class VoiceOver(BaseModel):
+    """A piece of the creator's own voice — recorded in the editor or uploaded — laid over the
+    video at a moment of the finished video: their commentary between the drama's lines.
+
+    `at_ms` is in the finished video's time, as music is, so it stays where the creator put it
+    whatever the edit before it. `volume` is its level, 0 to 2. `name` and `duration_ms` are
+    the file's, for the timeline; the length is measured on upload, not trusted from here.
+    """
+
+    id: str = Field(min_length=1, max_length=64)
+    asset_id: uuid.UUID
+    at_ms: int = Field(ge=0)
+    volume: float = Field(default=1.0, ge=0.0, le=2.0)
+    name: str = Field(default="", max_length=200)
+    duration_ms: int = Field(default=0, ge=0)
+    #: The picture stops on that moment while it plays, and the video goes on after it —
+    #: for commentary the drama should wait for. Off, the video plays on under it.
+    freeze: bool = False
+    #: The words it says, when it was typed and spoken (`POST .../voiceovers/say`) rather than
+    #: recorded; empty for a recording. With the voice and pace they were said in, so the
+    #: editor can say them again after a change.
+    text: str = Field(default="", max_length=VOICEOVER_CHARS)
+    voice: str = Field(default="", max_length=120)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    #: Its words on the picture while it is heard, as a text layer of its own
+    #: (`TextLayerIn.voiceover`) — styled and placed like any other.
+    show_text: bool = False
+
+
+class VoiceOverSayIn(BaseModel):
+    """Typed words to be spoken as a voice-over: a new piece at `at_ms`, or — `id` naming one
+    already there — that piece said again with these words, voice and pace."""
+
+    id: str | None = Field(default=None, min_length=1, max_length=64)
+    at_ms: int = Field(default=0, ge=0)
+    text: str = Field(min_length=1, max_length=VOICEOVER_CHARS)
+    voice: str = Field(min_length=1, max_length=120)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    freeze: bool = False
+    show_text: bool = True
+
+
 class DubAudio(BaseModel):
     """How a dub sits over the creator's own sound.
 
-    `original`: `under` keeps it, silenced only while the voice speaks — the music and the room
-    carry on between lines; `off` mutes it for the whole video, for footage whose sound is only
-    the speech being replaced. `fade`: under the voice, whether the original falls away over a
-    tenth of a second around each line or switches off and on.
+    `original`: `kept`, the default, does nothing to it — it plays throughout at `volume`, its
+    own voices included, and the dub is laid over it; `under` keeps it, silenced only while
+    the voice speaks — the music and the room carry on between lines; `background` keeps it
+    throughout with its voices taken out — the
+    music and the room carry on under the lines too — wherever an upload has had them taken
+    out (`stages.speaking.keep_background`), and is `under` where it has not; `off` mutes it
+    for the whole video, for footage whose sound is only the speech being replaced. `fade`:
+    under the voice, whether the original falls away over a tenth of a second around each
+    line or switches off and on.
     """
 
-    original: Literal["under", "off"] = "under"
+    original: Literal["kept", "under", "background", "off"] = "kept"
     fade: bool = True
     #: How loud the original is wherever it is heard, from silent (0) to twice as loud (2).
     #: Quiet footage under a strong voice needs lifting; a loud room under it needs lowering.
@@ -92,8 +145,17 @@ class DubAudio(BaseModel):
     #: How loud the voice is, from silent (0) to twice as loud (2). Built into the voice track,
     #: like the pace, so the preview and the export hear the same thing and nothing is spoken.
     voice_volume: float = Field(default=1.0, ge=0.0, le=2.0)
+    #: Whether generating the voice rewrites lines too long to say in their time, shorter, so
+    #: they fit (`speaking.shorten_long`). Off, the creator's words are spoken as written and a
+    #: long one runs on; "Fix the pace" still shortens them when the creator asks.
+    fit_lines: bool = False
     #: Music under the voice, if any — the usual companion to muting the original throughout.
     music: DubMusic | None = None
+    #: The creator's own voice, in pieces, over a subtitled video or a dub (`VoiceOver`).
+    voiceovers: list[VoiceOver] = Field(default_factory=list, max_length=MAX_VOICEOVERS)
+    #: How loud the original stays while one of them plays, as a share of its level: low
+    #: enough that the creator is heard over the drama, not so low that the scene goes dead.
+    under_voiceover: float = Field(default=0.2, ge=0.0, le=1.0)
 
     @classmethod
     def of(cls, stored: dict[str, Any] | None) -> DubAudio:
@@ -114,13 +176,39 @@ class FramingIn(BaseModel):
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
     zoom: float = Field(default=1.0, ge=1.0, le=10.0)
-    background: Literal["black", "blur", "color"] = "black"
+    background: Literal["black", "blur", "color", "image"] = "black"
     #: The fill when `background` is "color".
     color: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
     #: How blurred the backdrop is when `background` is "blur": 0 to 100, 40 the old fixed one.
     blur: float = Field(default=40.0, ge=0.0, le=100.0)
+    #: How much darker the backdrop is than the picture: 0 as bright, 100 black, 12 as it was.
+    dim: float = Field(default=12.0, ge=0.0, le=100.0)
+    #: The picture as a card: a glow of its own colours past its edges and a border round it,
+    #: each 0 (none) to 100, the border in `border_color`.
+    glow: float = Field(default=0.0, ge=0.0, le=100.0)
+    border: float = Field(default=0.0, ge=0.0, le=100.0)
+    border_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
     #: Mirrored left to right — the footage only, never the text over it.
     flip: bool = False
+    #: Three panels: a band above and below the picture, each showing the same moment covering
+    #: it, zoomed and moved on its own. `panel_size` is each band's percent of the height.
+    panels: bool = False
+    panel_size: float = Field(default=25.0, ge=10.0, le=40.0)
+    top_x: float = Field(default=0.5, ge=0.0, le=1.0)
+    top_y: float = Field(default=0.5, ge=0.0, le=1.0)
+    top_zoom: float = Field(default=1.0, ge=1.0, le=10.0)
+    bottom_x: float = Field(default=0.5, ge=0.0, le=1.0)
+    bottom_y: float = Field(default=0.5, ge=0.0, le=1.0)
+    bottom_zoom: float = Field(default=1.0, ge=1.0, le=10.0)
+    #: A picture uploaded for a side panel, shown there in place of the footage; none for the
+    #: footage.
+    top_image: uuid.UUID | None = None
+    bottom_image: uuid.UUID | None = None
+    #: A side panel with nothing in it — the background's colour.
+    top_none: bool = False
+    bottom_none: bool = False
+    #: The picture behind the footage when `background` is "image" — one of the uploads.
+    background_image: uuid.UUID | None = None
 
 
 class Spot(BaseModel):
@@ -169,6 +257,10 @@ class TextLayerIn(BaseModel):
     start_ms: int = Field(default=0, ge=0)
     end_ms: int | None = Field(default=None, ge=0)
     at: dict[str, Spot] = Field(default_factory=dict)
+    #: The voice-over whose words these are (`VoiceOver.show_text`). Its words and timing are
+    #: the piece's, kept in step by the server (`voiceover_layers`); its look and place are
+    #: the creator's, like any layer's.
+    voiceover: str | None = Field(default=None, max_length=64)
 
 
 class TracksIn(BaseModel):
@@ -180,9 +272,10 @@ class TracksIn(BaseModel):
 
 
 class TextsIn(BaseModel):
-    """Every text layer on the project, in drawing order (later ones on top)."""
+    """Every text layer on the project, in drawing order (later ones on top): thirty of the
+    creator's own, and one for each voice-over that shows its words."""
 
-    layers: list[TextLayerIn] = Field(default_factory=list, max_length=30)
+    layers: list[TextLayerIn] = Field(default_factory=list, max_length=30 + MAX_VOICEOVERS)
 
 
 class StickerLayerIn(BaseModel):

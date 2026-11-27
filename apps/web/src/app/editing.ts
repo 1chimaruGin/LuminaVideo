@@ -59,11 +59,34 @@ export function useEditing(
           x: unit(f.x) ?? 0.5,
           y: unit(f.y) ?? 0.5,
           zoom: Math.min(10, Math.max(1, Number((f.zoom ?? 1).toFixed(3)))),
-          background: f.background === 'blur' || f.background === 'color' ? f.background : 'black',
+          background:
+            f.background === 'blur' || f.background === 'color' || f.background === 'image' ? f.background : 'black',
+          //: The picture behind the footage when the background is one — an upload.
+          background_image: f.background_image || null,
           color: /^#[0-9a-fA-F]{6}$/.test(f.color ?? '') ? f.color : '#000000',
           //: How blurred the backdrop is, 0–100; 40 is the one blur there was before.
           blur: Math.min(100, Math.max(0, Math.round(f.blur ?? 40))),
+          //: How much darker the backdrop is, 0–100; 12 is the darkening there was before.
+          dim: Math.min(100, Math.max(0, Math.round(f.dim ?? 12))),
+          //: The picture as a card: its glow and its border, none unless chosen.
+          glow: Math.min(100, Math.max(0, Math.round(f.glow ?? 0))),
+          border: Math.min(100, Math.max(0, Math.round(f.border ?? 0))),
+          border_color: /^#[0-9a-fA-F]{6}$/.test(f.border_color ?? '') ? f.border_color : '#ffffff',
           flip: f.flip === true,
+          //: Three panels: the picture in the middle band, the same moment above and below.
+          panels: f.panels === true,
+          panel_size: Math.min(40, Math.max(10, Math.round(f.panel_size ?? 25))),
+          top_x: unit(f.top_x) ?? 0.5,
+          top_y: unit(f.top_y) ?? 0.5,
+          top_zoom: Math.min(10, Math.max(1, Number((f.top_zoom ?? 1).toFixed(3)))),
+          bottom_x: unit(f.bottom_x) ?? 0.5,
+          bottom_y: unit(f.bottom_y) ?? 0.5,
+          bottom_zoom: Math.min(10, Math.max(1, Number((f.bottom_zoom ?? 1).toFixed(3)))),
+          //: A picture in a side panel in place of the footage — one of the uploads.
+          top_image: f.top_image || null,
+          bottom_image: f.bottom_image || null,
+          top_none: f.top_none === true,
+          bottom_none: f.bottom_none === true,
         },
       })
     },

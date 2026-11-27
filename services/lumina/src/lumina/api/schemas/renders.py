@@ -109,8 +109,32 @@ class FramingOut(BaseModel):
     background: str
     color: str
     blur: float
+    #: How much darker the backdrop is, 0 to 100 (`ffmpeg.Framing.dim`).
+    dim: float = 12.0
+    #: The picture as a card: a glow and a border round it (`ffmpeg.Framing`).
+    glow: float = 0.0
+    border: float = 0.0
+    border_color: str = "#ffffff"
     #: Mirrored left to right — drawn after its blur regions, before anything over the frame.
     flip: bool = False
+    #: Three panels: the picture in the middle band, the same moment above and below
+    #: (`ffmpeg.Framing.panels`).
+    panels: bool = False
+    panel_size: float = 25.0
+    top_x: float = 0.5
+    top_y: float = 0.5
+    top_zoom: float = 1.0
+    bottom_x: float = 0.5
+    bottom_y: float = 0.5
+    bottom_zoom: float = 1.0
+    #: A side panel's picture in place of the footage — an asset's id, "" for the footage.
+    top_image: str = ""
+    bottom_image: str = ""
+    #: A side panel with nothing in it — the background's colour.
+    top_none: bool = False
+    bottom_none: bool = False
+    #: The picture behind the footage when `background` is "image" — an asset's id, or "".
+    background_image: str = ""
 
 
 class BlurOut(BaseModel):
@@ -171,6 +195,11 @@ class MarkOut(BaseModel):
     inset: int
 
 
+class PlanHoldOut(BaseModel):
+    at_ms: int
+    ms: int
+
+
 class ExportPlanOut(BaseModel):
     """A browser export, described (`compose.export_plan.ExportPlan`): what to draw, at what
     size and bitrate, over which finished sound. The sound runs the video's `duration_ms`;
@@ -194,6 +223,9 @@ class ExportPlanOut(BaseModel):
     cover: BlurOut | None = None
     #: Present and not yet drawn by a browser — make this export on the server instead.
     unsupported: list[str]
+    #: Where the picture stops while the creator speaks (`compose.export_plan.PlanHold`):
+    #: `at_ms` before any hold, `ms` long. `duration_ms` includes them; the sound has them.
+    holds: list[PlanHoldOut] = []
 
 
 class BrowserFinished(BaseModel):

@@ -126,7 +126,7 @@ def test_speech_the_pieces_dropped_is_heard_again_and_kept_in_order(tmp_path) ->
     second = pieces[1]
     assert second.at_ms == 8_000 - local.AGAIN_MARGIN_MS
     assert second.at_ms + round(second.starts[0] * 1000) == 8_200
-    assert len(recognizer.decoded) == 2, "the whole piece once, the dropped stretch once"
+    assert len(recognizer.decoded) == 4, "the whole piece once, the dropped stretch three times"
 
 
 def test_a_stretch_heard_again_as_only_a_laugh_is_not_kept(tmp_path) -> None:
@@ -134,6 +134,35 @@ def test_a_stretch_heard_again_as_only_a_laugh_is_not_kept(tmp_path) -> None:
     recognizer = _Recognizer([("嘿", 0.5), ("嘿", 0.8), ("嗯", 1.2)])
     pieces = list(_sherpa(recognizer).heard(audio))
     assert [p.tokens for p in pieces] == [("你", "好")]
+
+
+class _Music(_Recognizer):
+    """Writes something different into the same bars each time they are cut differently, as
+    Paraformer did over a clip's opening: "", "提问题", "сть" (23 November)."""
+
+    def __init__(self, guesses: list[list[tuple[str, float]]]) -> None:
+        super().__init__([])
+        self.guesses = guesses
+
+    def decode_stream(self, stream: _Stream) -> None:
+        super().decode_stream(stream)
+        if stream.samples < 19 * SAMPLE_RATE:
+            stream.result = _Result(self.guesses.pop(0) if self.guesses else [])
+
+
+def test_words_written_into_music_are_not_kept(tmp_path) -> None:
+    audio = _recording(tmp_path / "clip.wav", (1_000, 1_600), (8_000, 12_000))
+    recognizer = _Music([[("提", 0.5), ("问", 0.7), ("题", 1.6)], [], [("萨", 1.0), ("特", 1.2)]])
+    pieces = list(_sherpa(recognizer).heard(audio))
+    assert [p.tokens for p in pieces] == [("你", "好")]
+
+
+def test_speech_heard_again_agrees_with_itself_give_or_take_an_edge() -> None:
+    said = ("昨", "天", "踩", "缝", "纫", "机")
+    assert local._agrees(said, [("天", "踩", "缝", "纫", "机", "你")])
+    assert local._agrees(said, [(), ("昨", "天", "采", "逢", "人", "机")])
+    assert not local._agrees(("提", "问", "题"), [(), ("萨", "特")])
+    assert not local._agrees(("北", "斗"), [("没", "到"), ("到",)])
 
 
 def test_a_sliver_between_two_cuts_is_never_decoded(tmp_path, monkeypatch) -> None:

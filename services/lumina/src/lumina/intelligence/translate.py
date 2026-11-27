@@ -46,6 +46,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -60,10 +61,11 @@ from pydantic import (
     model_validator,
 )
 
+from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
 from lumina.platform import ai, failures
 from lumina.platform.ai import limits
-from lumina.transcript.lines import MAX_MS, PAUSE_MS, Segment, seen
+from lumina.transcript.lines import MAX_MS, PAUSE_MS, Segment, ends_at, seen
 
 log = structlog.get_logger(__name__)
 
@@ -197,20 +199,30 @@ class NoTranslator:
         )
 
 
-#: Lines per request.
-#:
-#: A subtitle track is not a script — a long video carries thousands of lines, and sending
-#: them as one call fails three ways at once: the reply outgrows the model's output limit and
-#: truncates, one malformed line loses the whole track, and the retry bills for all of it
-#: again. Forty, not the eighty it was: Paraformer hears Chinese in whole sentences, and 80 of
-#: them into Burmese, thought about, ran past 16,000 tokens — one answer cut off mid-line, one
-#: all thinking and no answer (15 November). Forty measured 10,000-12,400. One that still
-#: runs over is asked again in halves (`Answer.cut_off`).
-BATCH = 40
+def batch_size() -> int:
+    """Lines per request (`TRANSLATE_BATCH`, 40 unless set).
 
-#: Batches in flight at once. Enough to keep a long track from crawling, low enough not to
-#: trip per-minute rate limits on a free-tier key.
-LANES = 4
+    A subtitle track is not a script — a long video carries thousands of lines, and sending
+    them as one call fails three ways at once: the reply outgrows the model's output limit and
+    truncates, one malformed line loses the whole track, and the retry bills for all of it
+    again. Forty, not the eighty it was: Paraformer hears Chinese in whole sentences, and 80 of
+    them into Burmese, thought about, ran past Claude's 16,000-token cap — one answer cut off
+    mid-line, one all thinking and no answer (15 November). Forty measured 10,000-12,400. The
+    cap now grows with the batch (`TOKENS_PER_LINE`), and Claude's answer is streamed so it
+    may; one that still runs over is asked again in halves (`Answer.cut_off`)."""
+    return get_settings().translate_batch
+
+
+def lanes() -> int:
+    """Batches in flight at once (`TRANSLATE_LANES`, 4 unless set): enough to keep a long
+    track from crawling. On a free key, 1 — four at once is a burst its per-minute limit
+    counts all of."""
+    return get_settings().translate_lanes
+
+
+#: The answer's room, per line asked: the 40-line batches that measured up to 12,400 tokens
+#: with thinking, and a third again. Never under the 16,000 every batch had before.
+TOKENS_PER_LINE = 400
 
 #: Tries per batch when the engine could not be reached or was busy, and the wait before each
 #: try after the first. A dropped connection used to fail the whole translate job, and its
@@ -235,7 +247,7 @@ def _wait_after(exc: BaseException, attempt: int) -> float:
     return wait
 
 
-#: Lines per `condense` request. Fewer than `BATCH`: what is condensed is the long lines —
+#: Lines per `condense` request. Fewer than `batch_size()`: what is condensed is the long lines —
 #: a recap's passages run to several hundred characters — so the answer per line is longer.
 CONDENSE_BATCH = 20
 #: Room for one `condense` answer. Twenty long Burmese passages come to about 8,000 tokens
@@ -332,9 +344,15 @@ class _Checked:
         for i, line in enumerate(lines):
             first.setdefault(line, i)
         picked = list(range(len(lines))) if windows is not None else list(first.values())
-        batches = [picked[i : i + BATCH] for i in range(0, len(picked), BATCH)]
+        size = batch_size()
+        batches = [picked[i : i + size] for i in range(0, len(picked), size)]
 
-        gate = asyncio.Semaphore(LANES)
+        gate = asyncio.Semaphore(lanes())
+
+        def told(batch: list[int]) -> str:
+            """What a batch is sent besides its lines: the story sheet, and the video's own
+            lines around it to read — the whole video, where it is not long (`_episode`)."""
+            return "\n\n".join(x for x in (sheet, _episode(lines, batch)) if x)
 
         async def steady(batch: list[int]) -> list[str]:
             """One batch, asked again on its own after a failure that passes (`_passing`) —
@@ -352,7 +370,7 @@ class _Checked:
                             spoken=spoken,
                             windows=[windows[i] for i in batch] if windows is not None else None,
                             turns=[turns[i] for i in batch] if turns is not None else None,
-                            story=sheet,
+                            story=told(batch),
                         )
                 except MiscountedError:
                     raise
@@ -438,7 +456,7 @@ class _Checked:
                 seconds=seconds, spoken=spoken, story=story,
             )  # fmt: skip
 
-        runs, apart = _runs(out, windows, target, turns)
+        runs, apart = _runs(out, windows, target, turns, said=lines, source=source)
         if apart:
             #: A join past the limits cannot be cut back into its lines — the sentence was
             #: translated whole — so those lines are asked again, each on its own.
@@ -517,10 +535,13 @@ class _Checked:
         # the remedy is the same — ask again, naming what went wrong.
         #: An empty answer to a line that said something is the same failure, and the one a
         #: request that lets lines be joined invites: "" there means "said in the line before".
+        #: And the third: letters of a script that has no business there (`_garbled`).
         untranslated = [
             i
             for i, (src, got) in enumerate(zip(lines, out, strict=True))
-            if _leaked(got, source=source, target=target) or (src.strip() and not got.strip())
+            if _leaked(got, source=source, target=target)
+            or _garbled(got, source=source, target=target)
+            or (src.strip() and not got.strip())
         ]
         if untranslated:
             log.warning("translate.source_leaked", lines=len(untranslated), target=target)
@@ -547,7 +568,9 @@ class _Checked:
             if stuck := [
                 i
                 for i in untranslated
-                if _leaked(out[i], source=source, target=target) or not out[i].strip()
+                if _leaked(out[i], source=source, target=target)
+                or _garbled(out[i], source=source, target=target)
+                or not out[i].strip()
             ]:
                 log.warning("translate.still_leaked", target=target, lines=len(stuck))
             still = {
@@ -618,8 +641,8 @@ class ModelTranslator(_Checked):
             system=[_SYSTEM, pack.llm_profile.for_translation],
             #: Room for the thinking as well as the answer: Claude counts both against this,
             #: and at 8,000 a batch of 57 Burmese lines, thought about against rules 8-10,
-            #: was cut off mid-line (2 November).
-            max_tokens=16_000,
+            #: was cut off mid-line (2 November). Grown with the batch; Gemini sends none.
+            max_tokens=max(16_000, len(lines) * TOKENS_PER_LINE),
             # Claude: `_SYSTEM` is byte-identical for every request, so it reads at cache
             # prices. The language-specific half goes below the breakpoint, where it belongs.
             cached=1,
@@ -627,7 +650,8 @@ class ModelTranslator(_Checked):
             # Gemini: translation is not a task that benefits from sampling — there is a right
             # answer and a set of worse ones — and a fixed temperature makes a bench repeatable.
             temperature=0.0,
-            # Gemini: streamed and retried once on a stall; see `ai.vendors.google.streamed`.
+            # Streamed: Gemini retries once on a stall (`ai.vendors.google.streamed`), and
+            # Claude may then write past what one unstreamed response is allowed.
             stream=True,
         )
         try:
@@ -745,7 +769,10 @@ def _joining_rule(count: int) -> str:
         f"{JOIN_MAX_MS / 1000:g} s from its first start to its last end, or longer than two "
         "caption rows. Never join a question to its answer, a reply to what it answers, or "
         "two speakers; when unsure, do not join. A line with a full sentence of its own stays "
-        f"its own line. A line marked {NEW_SPEAKER} is said by someone other than the line "
+        "its own line, and a line that ends a sentence (with a full stop, a question mark or "
+        "an exclamation mark, in any script) is never "
+        "joined to the line after it — the next sentence is a line of its own. "
+        f"A line marked {NEW_SPEAKER} is said by someone other than the line "
         "before it: never join it into that line, and do not repeat the mark. Return exactly "
         f"{count} items either way: one per line, in order.\n"
     )
@@ -773,9 +800,11 @@ def _ask_text(
     the lines: in the request rather than the system prompt, which stays byte-identical so
     every batch reads it at cache prices.
 
-    With `seconds`, each line goes with how long it is on screen, and the request says whether
-    it will be spoken or read in that time: Burmese is said about 1.6 times faster than it is
-    read, so the same window holds very different lengths of each (rule 3).
+    With `seconds`, each line goes with how long it is on screen, for reference: a subtitle
+    and a dub get the same request and the same whole translation (rule 3). Asked to fit
+    speech or reading into that time, the translator cut lines short — a dub at 1.5x most of
+    all (26 November); a dub's lines are fitted to their time afterwards, and only when the
+    creator asks (`speakable`). `spoken` is kept by the callers for that, and unread here.
 
     With `windows`, each line goes with when it is said instead, and the lines may be joined
     (`_joining_rule`): the gaps between them are part of what says where a sentence ends. A
@@ -792,30 +821,29 @@ def _ask_text(
     else:
         shown = [""] * len(lines)
     return (
-        f"Translate from {_name(source)} ({source}) to {_name(target)} ({target}).\n"
+        #: First, so every batch of a track opens with the same text — the sheet and the
+        #: video's lines — and a provider that caches a shared opening reads it once.
+        (f"{story}\n\n" if story else "")
+        + f"Translate from {_name(source)} ({source}) to {_name(target)} ({target}).\n"
         f"Return exactly {len(lines)} lines, in order, each with the number it has below.\n"
         + (_joining_rule(len(lines)) if windows is not None else "")
+        #: The same whether the lines will be read or also spoken: one translation serves both,
+        #: whole, and its timing is fitted afterwards (rule 3).
         + (
             "Each line starts with its time on screen, in brackets; that is not part "
-            "of the line, and not part of its translation. The translation will be "
-            + (
-                "spoken aloud by a voice in that time — a voice says more in a second than a "
-                "reader reads.\n"
-                if spoken
-                else "read as a caption in that time.\n"
-            )
+            "of the line, and not part of its translation.\n"
             if timed
             else ""
         )
         + _row_rule(target)
         + _glossary(keep, insist, *_split(names or {}, lines))
         + (
-            f"\nThe previous attempt left part of the {_name(source)} untranslated. Every "
-            f"word must be in {_name(target)}, except the terms listed above.\n"
+            f"\nThe previous attempt left part of the {_name(source)} untranslated, or wrote "
+            f"letters of another script into a word. Every word must be in {_name(target)}, "
+            "written in its own script, except the terms listed above.\n"
             if whole
             else ""
         )
-        + (f"\n{story}" if story else "")
         + "\n"
         + "\n".join(f"{i + 1}. {shown[i]}{line}" for i, line in enumerate(lines))
     )
@@ -869,6 +897,8 @@ def _runs(
     windows: Sequence[tuple[int, int]],
     target: str,
     turns: Sequence[bool] | None = None,
+    said: Sequence[str] | None = None,
+    source: str = "",
 ) -> tuple[list[list[int]], list[int]]:
     """An answer that may join lines, as runs — each a line and the lines joined into it —
     and the lines of every join that broke the limits, to be asked again one by one.
@@ -878,8 +908,18 @@ def _runs(
     A join into a line `turns` marks as a new speaker's puts two people in one subtitle — the
     turns step split them, with no pause between, for exactly that (`intelligence.turns`).
     A batch's first line answered "" — joined into a line the request never showed — is
-    refused the same way.
+    refused the same way. So is a join past a line of `said` (the source lines) that ends a
+    sentence: a run is one sentence, and the next one is said by someone else as often as not
+    — a remark about a couple ran on into the attendant's directions (27 November).
     """
+    try:
+        pack = get_pack(source) if source else None
+    except KeyError:
+        pack = None
+
+    def closes(i: int) -> bool:
+        return said is not None and ends_at(said[i], pack) == 2
+
     groups: list[list[int]] = []
     for i, got in enumerate(out):
         if got.strip() or not groups:
@@ -895,6 +935,8 @@ def _runs(
         if len(run) == 1:
             return True
         if turns is not None and any(turns[i] for i in run[1:]):
+            return False
+        if any(closes(i) for i in run[:-1]):
             return False
         apart = all(windows[b][0] - windows[a][1] < JOIN_GAP_MS for a, b in itertools.pairwise(run))
         span = windows[run[-1]][1] - windows[run[0]][0]
@@ -936,21 +978,33 @@ def _rows(line: str, target: str) -> str:
     return "\n".join(rows)
 
 
-_SYSTEM = """You translate the subtitles of a video — often a drama or a long talk, line by line.
+_SYSTEM = """You translate the lines of a video — often a drama or a long talk — line by line. The
+same translation is shown as subtitles and, on a dub, spoken by a voice: write it so it reads
+well and sounds like a person talking.
+
+Before you write, read the lines you are given as a scene, with the story notes if there are
+any: who is speaking, to whom, what they want, and what has just happened. Every rule below
+depends on that.
 
 Rules, in order of importance:
 1. Return exactly one translation per input line, in the same order. Never merge two lines
    into one, never split one into two, unless the request says lines may be joined — and
    then only as it says. Each line's timing is fixed to the video. (Breaking one long line
-   into two rows with a newline, as below, is not splitting it.)
+   into two rows with a newline, as below, is not splitting it.) When one sentence is
+   spread over several lines, fragments and all, translate the sentence as a whole, then
+   lay it back over the same lines in the target language's order — each line holding the
+   part of it said at that moment, none of them empty.
 2. Output only the translation. No commentary, no notes, no transliteration, no brackets,
    no quotation marks that were not in the source.
 3. Translate each line completely and naturally, as it would be said in the target language.
-   Never leave out what a line says to make it shorter. Where a line shows how long it is on
-   screen, fit it to that time: a tighter natural phrasing where a literal one plainly would
-   not fit, never a shorter meaning. Lines that still run long are shortened afterwards,
-   against their exact timing.
-4. Preserve names, numbers and units. Do not localise currencies or measurements.
+   Never leave out what a line says to make it shorter: every fact, name, number, reason,
+   condition, threat and joke stays. Do not summarise, and do not pad. A line's time on
+   screen is for reference only — its timing is adjusted afterwards, so a natural, whole
+   line is always right.
+4. Preserve names, numbers and units. Do not localise currencies or measurements. Write
+   every name in the target language's own script, spelled as the story notes or the names
+   given spell it, and the same way every time — never in the source's characters and never
+   in Latin letters, unless the source itself writes it in Latin letters.
 5. If a line is a sound effect, a speaker label, or otherwise not speech, translate it the way
    subtitlers do rather than describing it.
 6. Match the register of the source. Casual speech stays casual.
@@ -974,7 +1028,20 @@ Rules, in order of importance:
    the voice rise: a question with no question word in it often ends in "。" or ".". Decide
    from the scene whether each line asks — a reply follows it, it repeats the last speaker's
    words back in doubt, it challenges them — and translate a question as a question in the
-   target language, whatever mark the source line ends in."""
+   target language, whatever mark the source line ends in.
+13. Each person keeps their own voice. Choose how they speak — the words for "I" and "you",
+   how they address the other, how polite or rough they are — from who they are and who they
+   are talking to, and keep that the same for the same pair throughout. Insults, teasing,
+   flirting and double meanings stay what they are, in the target language's own way of
+   saying them.
+14. A line that is a narrator, or someone's thoughts rather than speech, is plain storytelling
+   in the target language, with none of the endings spoken to another person carries.
+15. The time and place of the story decide its words: an institution, an office, a crime or
+   a thing of that era is called what the target language calls it, not explained.
+
+Before you answer, check: as many lines as you were given, in order; each one says what its
+own source line says, not the line before or after it; nothing left in the source's script;
+every name spelled the same way."""
 
 
 # ----------------------------------------------------------------------------- story sheet
@@ -991,6 +1058,7 @@ STORY_TOKENS = 8_000
 #: page, not a wiki.
 STORY_PEOPLE = 30
 STORY_NOTES = 10
+STORY_ADDRESSES = 15
 
 
 class StoryPerson(BaseModel):
@@ -1007,6 +1075,22 @@ class StoryPerson(BaseModel):
     who: str = Field(description="Who they are to the others, in a few words of English.")
 
 
+class StoryAddress(BaseModel):
+    """How one person speaks to another, decided once for the whole video.
+
+    Each batch chose these for itself, so a husband could call his wife one thing in the first
+    forty lines and another in the next (26 November); a person translating decides once and
+    keeps it. Written in the target language's own words, which is where the choice is made.
+    """
+
+    speaker: str = Field(description="Who speaks: the name as the people list spells it.")
+    to: str = Field(description="Whom they speak to: the name as the people list spells it.")
+    says: str = Field(
+        description="In the target language's own words: the speaker's word for 'I', for "
+        "'you', what they call the other, and the tone — e.g. 'ငါ / မင်း; rough, teasing'."
+    )
+
+
 class Story(BaseModel):
     """What a track is about, read off the whole of it before it is translated (`story_of`)."""
 
@@ -1015,6 +1099,7 @@ class Story(BaseModel):
         "two English sentences."
     )
     people: list[StoryPerson] = Field(default_factory=list)
+    addresses: list[StoryAddress] = Field(default_factory=list)
     notes: list[str] = Field(
         default_factory=list,
         description="What a translator seeing forty lines at a time would get wrong, one "
@@ -1033,7 +1118,11 @@ Write:
    顾怀安 are one man, and a name may be misheard as an ordinary word) — the one spelling of
    the name in the target language, whether they are a woman or a man, and who they are to
    the others.
-3. Notes: what a translator reading forty lines at a time would get wrong. A pronoun the
+3. How they speak to each other: for each pair of people who talk to one another, in the
+   target language's own words, the speaker's word for "I", for "you", what they call the
+   other, and the tone — decided once here, from who they are to each other, so every part of
+   the translation says it the same way. A pair only, never everyone with everyone.
+4. Notes: what a translator reading forty lines at a time would get wrong. A pronoun the
    transcript writes wrongly for someone (Chinese transcripts often write 他 for a woman); a
    word misheard the same way throughout; where a song is sung or plays over the scene,
    quoting the first words of its lines as the transcript writes them, so the translator
@@ -1164,6 +1253,58 @@ def names_found(story: Story) -> list[tuple[str, str]]:
     return out
 
 
+#: How much of the video's own lines go with each batch to be read, in characters. A drama
+#: episode is 5-10,000 characters of Chinese, so it goes whole; a long talk goes as the
+#: stretch around the batch. Reading costs far less than writing, and it is the same text
+#: for every batch.
+EPISODE_CHARS = 40_000
+
+
+def _episode(lines: Sequence[str], batch: Sequence[int]) -> str:
+    """The video's lines in its own language, numbered, for a batch to read before it
+    translates its own — and which of them it is translating.
+
+    A batch saw its forty lines and a summary of the rest, and translated like it: a name
+    misheard one way at the start and another at the end, the capital (京里) heard as "the
+    manager" (经理) for want of the scene where it is plain, the heroine given another
+    woman's name (26 November). A person translating reads the whole episode first; the
+    batches are kept for how much is written back at once (`batch_size`), not for how much
+    is read. Where the whole is longer than `EPISODE_CHARS`, the stretch around the batch.
+    """
+    if not lines or not batch:
+        return ""
+    first, last = min(batch), max(batch)
+    #: Not numbered. Numbered by their place in the video, they were answered by it: a batch
+    #: of lines 41 to 80 came back numbered 41 to 80, none of them the 1 to 40 it was asked
+    #: for, and every line was missing — a whole episode failed (27 November). The stretch
+    #: being translated is marked instead.
+    shown = [(">> " if first <= i <= last else "   ") + line for i, line in enumerate(lines)]
+    lo, hi = 0, len(shown)
+    if sum(len(x) + 1 for x in shown) > EPISODE_CHARS:
+        #: Grown out from the batch a line at a time on each side, until the next would not fit.
+        lo, hi = first, last + 1
+        room = EPISODE_CHARS - sum(len(x) + 1 for x in shown[lo:hi])
+        grew = True
+        while grew:
+            grew = False
+            if lo > 0 and len(shown[lo - 1]) + 1 <= room:
+                lo -= 1
+                room -= len(shown[lo]) + 1
+                grew = True
+            if hi < len(shown) and len(shown[hi]) + 1 <= room:
+                room -= len(shown[hi]) + 1
+                hi += 1
+                grew = True
+    return (
+        "The video's lines in their own language, for reading only — do not translate "
+        "these here. Read them first to know the story: who is speaking to whom, what "
+        "happens before and after, and what a misheard word or name must really be.\n"
+        + "\n".join(shown[lo:hi])
+        + "\nThe lines marked >> are the stretch you are translating now. Answer only for the "
+        "lines of the request below, with their numbers there, which start at 1."
+    )
+
+
 def _story_text(story: Story) -> str:
     """The sheet as every batch's request shows it."""
     people = [p for p in story.people if p.spelled.strip() and any(h.strip() for h in p.heard)]
@@ -1177,6 +1318,12 @@ def _story_text(story: Story) -> str:
             f"({p.gender}): {p.who.strip()}"
             for p in people[:STORY_PEOPLE]
         ]
+    addresses = [
+        a for a in story.addresses if a.speaker.strip() and a.to.strip() and a.says.strip()
+    ][:STORY_ADDRESSES]
+    if addresses:
+        rows.append("How they speak to each other — the same every time:")
+        rows += [f"- {a.speaker.strip()} to {a.to.strip()}: {a.says.strip()}" for a in addresses]
     notes = [n.strip() for n in story.notes if n.strip()][:STORY_NOTES]
     if notes:
         rows.append("Notes:")
@@ -1199,6 +1346,28 @@ def _holds(text: str, term: str) -> bool:
 
 #: Never counted as untranslated, whatever the pair. See `_leaked`.
 LATIN = ((0x0041, 0x024F),)
+#: Accents that sit on Latin letters, which every script here may carry with them.
+LATIN_MARKS = ((0x0300, 0x036F),)
+
+
+def _garbled(text: str, *, source: str, target: str) -> bool:
+    """Whether `text` has a letter or a mark of a third script in it — neither the target's,
+    nor the source's, nor Latin.
+
+    A model writing Burmese now and then slips a Khmer or Thai sign into a word, which no
+    reader of Burmese can read: "တ្យာ" and "ပြួត" in one translated episode (26 November).
+    Unlike a source word left in (`_leaked`), there is no reason for one ever to be there,
+    so a single one is enough to ask for the line again.
+    """
+    try:
+        src, tgt = get_pack(source).typography, get_pack(target).typography
+    except Exception:
+        return False
+    allowed = (*tgt.script, *src.script, *LATIN, *LATIN_MARKS)
+    return any(
+        unicodedata.category(ch)[0] in "LM" and not any(lo <= ord(ch) <= hi for lo, hi in allowed)
+        for ch in text
+    )
 
 
 def _leaked(text: str, *, source: str, target: str) -> bool:
@@ -1310,7 +1479,15 @@ Rules, in order of importance:
    picture already shows. Never drop a fact, a name, a number or a negation.
 4. It must still read as something a person would say. A telegram is not an improvement.
 5. If a line already fits, return it unchanged rather than rewriting it for its own sake.
-6. Budgets are a target, not a hard cap. Going slightly over beats mangling the sentence."""
+6. Come close to the budget — use most of it. Cut only what has to go for the line to fit:
+   a line well under its budget has lost words it had room for, and that is a worse line,
+   not a better one. Keep everything else as it was.
+7. Budgets are a target, not a hard cap. Going slightly over beats mangling the sentence."""
+
+
+#: How long `condense` waits before asking a busy engine again for one batch. Gemini's busy
+#: spells (503, "high demand") last seconds to a minute.
+CONDENSE_WAITS_S = (5, 20, 45)
 
 
 async def condense(lines: list[str], budgets: list[int], *, language: str) -> list[str]:
@@ -1342,16 +1519,29 @@ async def condense(lines: list[str], budgets: list[int], *, language: str) -> li
     if model is None:
         return list(lines)
 
-    lanes = asyncio.Semaphore(LANES)
+    gate = asyncio.Semaphore(lanes())
 
     async def batch(start: int) -> list[str]:
-        async with lanes:
-            return await _condensed(
-                model,
-                lines[start : start + CONDENSE_BATCH],
-                budgets[start : start + CONDENSE_BATCH],
-                language=language,
-            )
+        part = lines[start : start + CONDENSE_BATCH]
+        for wait in (*CONDENSE_WAITS_S, None):
+            try:
+                async with gate:
+                    return await _condensed(
+                        model, part, budgets[start : start + CONDENSE_BATCH], language=language
+                    )
+            except Exception as exc:
+                if not _passing(exc):
+                    raise
+                if wait is None:
+                    break
+                log.info("condense.busy", language=language, wait_s=wait)
+                await asyncio.sleep(wait)
+        #: Shorter lines are a refinement of lines that are already right: a batch the
+        #: engine is too busy for stays as it was, and the others are kept. One 503 among
+        #: eight batches used to throw away all 150 shortened lines of an episode's dub
+        #: (24 November).
+        log.warning("condense.batch_skipped", language=language, lines=len(part))
+        return list(part)
 
     done = await asyncio.gather(*(batch(i) for i in range(0, len(lines), CONDENSE_BATCH)))
     kept = [line for part in done for line in part]
@@ -1562,6 +1752,7 @@ async def translate_segments(
     turns: Sequence[bool] | None = None,
     title: str = "",
     story: Story | None = None,
+    fit_at: float | None = None,
 ) -> list[Segment]:
     """Translate timed text, keeping every timing exactly as it was — each line fitted to its
     own time, as speech (`spoken`, a dub's or a narration's) or as a caption to read.
@@ -1596,7 +1787,87 @@ async def translate_segments(
         title=title,
         story=story,
     )
+    #: Shortened to be said in their time only where the creator asked for long lines to be
+    #: (`DubAudio.fit_lines`), and at the pace the voice will speak them: measured at a
+    #: natural pace, a dub at 1.5x had lines cut to three quarters of what fitted
+    #: (26 November).
+    if spoken and fit_at is not None:
+        done = await speakable(
+            done, _rooms(segments, done, timed=join), language=target, speed=fit_at
+        )
     return [
         Segment(text=text, start_ms=s.start_ms, duration_ms=s.duration_ms)
         for s, text in zip(segments, done, strict=True)
     ]
+
+
+#: How much faster than its natural pace a dubbed line may be said, and still sound like the
+#: speaker rather than a fault: what a line is written to fit (`speakable`).
+SPOKEN_EASE = 1.1
+#: A line this little over is left as it was: starting a little early or holding the next
+#: line back a moment covers it when it is placed (`speak.layout`), and rewriting it would
+#: change words for nothing anyone hears.
+SPOKEN_SLACK = 1.1
+
+
+def spoken_ms(text: str, language: str) -> int | None:
+    """How long a voice takes to say `text` at its natural pace, from the pack's measured
+    rate (`TTSConfig.cps`) — None where nobody has measured it."""
+    cps = get_pack(language).tts.cps
+    if not cps:
+        return None
+    return round(sum(1 for ch in text if not ch.isspace()) / cps * 1000)
+
+
+def _rooms(segments: Sequence[Segment], done: Sequence[str], *, timed: bool) -> list[int]:
+    """How long each line has to be said in: up to the next line said, where the segments
+    carry their real place (`timed`), else its own window. A line joined into the one before
+    ("") has none of its own; the run it joined has its time."""
+    rooms = [s.duration_ms for s in segments]
+    if not timed:
+        return rooms
+    said = [i for i, text in enumerate(done) if text]
+    for n, i in enumerate(said):
+        end = segments[said[n + 1]].start_ms if n + 1 < len(said) else segments[-1].end_ms
+        rooms[i] = max(segments[i].duration_ms, end - segments[i].start_ms)
+    return rooms
+
+
+async def speakable(
+    lines: list[str], rooms_ms: Sequence[int], *, language: str, speed: float = 1.0
+) -> list[str]:
+    """Lines too long to be said in their time, rewritten shorter (`condense`).
+
+    A dub's line is spoken where it was said, in the time before the next one; a translation
+    a third longer than that is sped up until it sounds wrong, or cut. Told the time alone,
+    the model wrote Burmese that needed up to 1.8x to fit (23 November) — so each line is
+    measured against the pack's speaking rate at the voice's `speed`, and the ones over are
+    tightened to the share of their letters that fits. Unchanged where the language has no
+    measured rate.
+    """
+    over: list[tuple[int, int]] = []
+    for i, (text, room) in enumerate(zip(lines, rooms_ms, strict=True)):
+        natural = spoken_ms(text, language) if text else None
+        needs = round(natural / max(speed, 0.1)) if natural is not None else None
+        if needs is None or room <= 0 or needs <= room * SPOKEN_EASE * SPOKEN_SLACK:
+            continue
+        over.append((i, max(1, int(seen(text) * room * SPOKEN_EASE / needs))))
+    if not over:
+        return lines
+    try:
+        shorter = await condense(
+            [lines[i] for i, _ in over], [budget for _, budget in over], language=language
+        )
+    except Exception as exc:
+        if not _passing(exc):
+            raise
+        #: The translation is done and right; this only makes some of it shorter. An engine
+        #: busy now (Gemini's 503s, 23 November) leaves the lines as they are, to be fitted
+        #: when they are placed or by "Fix the pace" — not the whole track failed for it.
+        log.warning("translate.speakable_skipped", language=language, over=len(over), exc_info=True)
+        return lines
+    out = list(lines)
+    for (i, _), new in zip(over, shorter, strict=True):
+        out[i] = new
+    log.info("translate.speakable", language=language, lines=len(lines), over=len(over))
+    return out

@@ -9,11 +9,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
+from lumina.api.deps import AssetsDep, CurrentChannel, CurrentUser, Session, owned_project
 from lumina.api.routers.projects._shared import (
+    _backgrounds,
     _plan,
     log,
     router,
+    voiceover_layers,
 )
 from lumina.api.schemas import (
     CaptionCoverIn,
@@ -21,8 +23,10 @@ from lumina.api.schemas import (
     DubAudio,
     PlanOut,
     ProjectOut,
+    VoiceOverSayIn,
     VoicePriceOut,
 )
+from lumina.api.schemas.editing import MAX_VOICEOVERS, VoiceOver
 from lumina.db.models import (
     Asset,
     Job,
@@ -33,6 +37,7 @@ from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import voice as voice_names
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import TERMINAL_STATUSES, JobStatus, Stage
+from lumina.domain.ledger import InsufficientCreditError
 from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.domain.voice import Quality
@@ -41,6 +46,7 @@ from lumina.execution.stages import speaking
 from lumina.execution.stages.phase import Ask
 from lumina.intelligence import pricing
 from lumina.intelligence.pricing import (
+    VOICE_PER_MINUTE,
     voice_at_draft,
     voice_price,
 )
@@ -337,8 +343,13 @@ async def set_dub_audio(
 
     Nothing is re-spoken — the voice is the same; only how it is mixed changes, in the
     preview at once and in the next export.
+
+    Kept with its voices taken out, on a dub whose uploads have no such copy yet — its voice
+    made before there was one — the copy is made now, in the asr pool; until it is there,
+    the preview and an export mute the original under each line, as before.
     """
-    project = await session.get(Project, project_id)
+    #: Locked: a voice-over being spoken (`say_voiceover`) adds itself to this same mix.
+    project = await session.get(Project, project_id, with_for_update=True)
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
     if project.current_plan_id is None:
@@ -353,6 +364,142 @@ async def set_dub_audio(
             )
         #: Its length as measured, not as claimed — the timeline draws it.
         body.music.duration_ms = track.duration_ms or body.music.duration_ms
+    for piece in body.voiceovers:
+        #: The same rule as music: a sound file, measured here.
+        said = await session.get(Asset, piece.asset_id)
+        if said is None or said.kind != AssetKind.AUDIO.value:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "a voice-over has to be a recorded or uploaded sound"
+            )
+        piece.duration_ms = said.duration_ms or piece.duration_ms
+        #: The words are the sound's, not the request's: a typed piece's file says what it
+        #: says (`say_voiceover`), so the words on screen can never drift from the voice.
+        spoken = said.provenance or {}
+        piece.text = str(spoken.get("said") or "")
+        piece.voice = str(spoken.get("voice") or "")
+        piece.speed = float(spoken.get("speed") or 1.0)
     project.dub_audio = body.model_dump(mode="json")
+    project.texts = voiceover_layers(project.texts, project.dub_audio)
+    if body.original == "background" and spec(project.recipe).keeps_background:
+        scenes = list(
+            await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
+        )
+        has = await _backgrounds(session, project, scenes)
+        uploads = {s.source_asset_id or project.source_asset_id for s in scenes}
+        missing = sorted(str(u) for u in uploads if u is not None and str(u) not in has)
+        if missing:
+            #: The uploads in the payload, so an upload joined later is a new job rather than
+            #: the finished one found again.
+            await Queue(session).enqueue(
+                Stage.SEPARATE,
+                {"project_id": str(project.id), "uploads": missing},
+                project=project.id,
+            )
     await session.commit()
+    return await _plan(session, project.current_plan_id)
+
+
+@router.post("/{project_id}/voiceovers/say", response_model=PlanOut)
+async def say_voiceover(
+    project_id: uuid.UUID,
+    body: VoiceOverSayIn,
+    session: Session,
+    channel: CurrentChannel,
+    assets: AssetsDep,
+) -> PlanOut:
+    """Typed words spoken as a voice-over, and put on the mix: a new piece at `at_ms`, or the
+    piece `id` names said again — its moment, level and name kept, its sound replaced.
+
+    The creator's commentary for a video whose voice is its own: they write it, pick a voice
+    and a pace, and hear it where they put it. Spoken while the request waits, as the Voice
+    studio's speech is (`studio.speak_script`) — a comment is a sentence or two, seconds on
+    the engine — and charged on its real length at the voice's rate, nothing in a free voice.
+    The words go on the sound file, so the piece's words on screen are always what it says.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    language = project.language
+    own = await channels.own_voices(session, channel, language)
+    if not speak.is_voice(language, body.voice, own=own):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {body.voice!r}")
+    mix = DubAudio.of(project.dub_audio)
+    again = any(body.id is not None and p.id == body.id for p in mix.voiceovers)
+    if not again and len(mix.voiceovers) >= MAX_VOICEOVERS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "that is as many voice-overs as one video has"
+        )
+    ledger = Ledger(session)
+    least = VOICE_PER_MINUTE[ai.voice_quality(body.voice)]
+    available, _, _ = await ledger.balance(channel.user_id)
+    if int(least) > available:
+        raise holds.short_of_credits("not enough credits to speak this", least, available)
+    #: Nothing held open while the engine speaks.
+    await session.commit()
+
+    text = body.text.strip()
+    try:
+        pcm = await speak.script(text, language=language, voice=body.voice, speed=body.speed)
+    except speak.NoVoiceError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except (speak.SpeechBusyError, speak.SpeechFalteredError) as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "The voice service is busy — try again."
+        ) from exc
+    ms = len(pcm) // speak.WIDTH * 1000 // speak.RATE
+    if not ms:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "nothing in it to say")
+
+    price = voice_price(ms, body.voice) if int(least) else Cents(0)
+    try:
+        await ledger.charge(channel.user_id, price, reason="voice-over")
+    except InsufficientCreditError as exc:
+        raise holds.short_of_credits(
+            "not enough credits to speak this", price, exc.available
+        ) from exc
+    asset = await assets.put_bytes(speak.wav(pcm), kind=AssetKind.AUDIO, mime="audio/wav")
+    asset.duration_ms = ms
+    asset.provenance = {
+        **(asset.provenance or {}),
+        "said": text,
+        "voice": body.voice,
+        "speed": body.speed,
+    }
+
+    #: The mix as it is now, not as it was before speaking: the creator may have moved a piece
+    #: or the music meanwhile. Locked, so a save of the mix waits for this one.
+    project = await session.get(Project, project_id, with_for_update=True, populate_existing=True)
+    if project is None or project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    mix = DubAudio.of(project.dub_audio)
+    said: dict[str, object] = {
+        "asset_id": asset.id,
+        "duration_ms": ms,
+        "text": text,
+        "voice": body.voice,
+        "speed": body.speed,
+        "freeze": body.freeze,
+        "show_text": body.show_text,
+    }
+    pieces = [p.model_copy(update=said) if p.id == body.id else p for p in mix.voiceovers]
+    if not any(p.id == body.id for p in mix.voiceovers):
+        pieces.append(
+            VoiceOver.model_validate(
+                {"id": body.id or uuid.uuid4().hex, "at_ms": body.at_ms, "name": text[:60], **said}
+            )
+        )
+    mix.voiceovers = pieces
+    project.dub_audio = mix.model_dump(mode="json")
+    project.texts = voiceover_layers(project.texts, project.dub_audio)
+    await session.commit()
+    log.info(
+        "voiceover.said",
+        project=str(project.id),
+        voice=body.voice,
+        ms=ms,
+        credits=int(price),
+        again=again,
+    )
     return await _plan(session, project.current_plan_id)

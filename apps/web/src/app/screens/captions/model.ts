@@ -7,7 +7,7 @@
  * Imported by every other part of the editor (`screens/captions/*`, `screens/Captions.tsx`) and
  * importing none of them.
  */
-import type { ClipIn } from '@lumina/client'
+import type { ClipIn, VoiceOut, VoiceOver } from '@lumina/client'
 
 /** Where the picture sits inside an export shape. Mirrors `ffmpeg.Framing` on the server. */
 export type Framing = {
@@ -15,13 +15,41 @@ export type Framing = {
   y: number
   /** Measured from fit: 1 shows the whole picture, larger grows it to fill and then crops. */
   zoom: number
-  background: 'black' | 'blur' | 'color'
+  background: 'black' | 'blur' | 'color' | 'image'
   /** The fill when `background` is 'color'. */
   color: string
   /** How blurred the backdrop is when `background` is 'blur', 0–100; 40 is the old fixed one. */
   blur: number
+  /** How much darker the backdrop is than the picture, 0–100; 12 is the old fixed one. */
+  dim: number
+  /** The picture as a card: a glow of its own colours past its edges, 0 (none) to 100. */
+  glow: number
+  /** And a border round it, 0 (none) to 100, in `border_color`. */
+  border: number
+  border_color: string
   /** Mirrored left to right — the footage and its backdrop, never the text over them. */
   flip: boolean
+  /**
+   * Three panels: a band above and below the picture, each the same moment covering it, zoomed
+   * (from cover) and moved on its own. The picture is framed in the middle band by the rest.
+   * `panel_size` is each band's percent of the frame's height.
+   */
+  panels: boolean
+  panel_size: number
+  top_x: number
+  top_y: number
+  top_zoom: number
+  bottom_x: number
+  bottom_y: number
+  bottom_zoom: number
+  /** A picture uploaded for a side panel, shown there in place of the footage: its asset id. */
+  top_image: string | null
+  bottom_image: string | null
+  /** A side panel with nothing in it: the background's colour, or black. */
+  top_none: boolean
+  bottom_none: boolean
+  /** The picture behind the footage when `background` is 'image': an upload's id. */
+  background_image: string | null
 }
 export const FITTED: Framing = {
   x: 0.5,
@@ -30,9 +58,140 @@ export const FITTED: Framing = {
   background: 'black',
   color: '#000000',
   blur: 40,
+  dim: 12,
+  glow: 0,
+  border: 0,
+  border_color: '#ffffff',
   flip: false,
+  panels: false,
+  panel_size: 25,
+  top_x: 0.5,
+  top_y: 0.5,
+  top_zoom: 1,
+  bottom_x: 0.5,
+  bottom_y: 0.5,
+  bottom_zoom: 1,
+  top_image: null,
+  bottom_image: null,
+  top_none: false,
+  bottom_none: false,
+  background_image: null,
 }
+
+/** The picture behind the footage, when that is the background and one was chosen. */
+export const backgroundPicture = (f: Pick<Framing, 'background' | 'background_image'>) =>
+  f.background === 'image' ? f.background_image || null : null
+
+/** What a side panel shows: nothing, the footage's same moment, or the creator's picture. */
+export type PanelShows = 'none' | 'video' | 'picture'
+export const panelShows = (f: Framing, which: 'top' | 'bottom'): PanelShows =>
+  f[`${which}_none`] ? 'none' : f[`${which}_image`] ? 'picture' : 'video'
+
+/** An empty band's fill — the background's colour, as `_panels` fills it. */
+export const panelFill = (f: Pick<Framing, 'background' | 'color'>) =>
+  f.background === 'color' ? f.color : '#000000'
 export const MAX_ZOOM = 10
+//: How tall a side panel can be, in percent of the frame — `Framing.PANEL_MIN`/`PANEL_MAX`.
+export const PANEL_MIN = 10
+export const PANEL_MAX = 40
+
+type Panels = Pick<Framing, 'panels' | 'panel_size'>
+
+/** Each side panel's height and the middle's, as shares of the frame's height. */
+export function bandsOf(f: Partial<Panels>): { side: number; mid: number } {
+  const side = f.panels ? (f.panel_size ?? 25) / 100 : 0
+  return { side, mid: 1 - 2 * side }
+}
+
+/** The same in pixels of a frame `h` tall, even, as `Framing.bands` makes them. */
+export function bandsPx(f: Partial<Panels>, h: number): { side: number; mid: number } {
+  if (!f.panels) return { side: 0, mid: h }
+  const side = Math.max(2, Math.floor((h * (f.panel_size ?? 25)) / 200 + 0.5) * 2)
+  return { side, mid: h - 2 * side }
+}
+
+/**
+ * The picture's box in the frame, in frame widths and heights: `framed` in the middle band
+ * when there are panels — the whole frame when not — as `ffmpeg.picture_rect` places it.
+ * `frame` is the whole frame's width over its height.
+ */
+export function framedIn(source: number, frame: number, f: Framing) {
+  const { side, mid } = bandsOf(f)
+  const b = framed(source, frame / mid, f)
+  return { w: b.w, h: b.h * mid, left: b.left, top: side + b.top * mid }
+}
+
+/**
+ * A side panel's picture, in its band's widths and heights: covering the band, zoomed and
+ * placed at `x`/`y` along what hangs past it — the server's `scale` then `crop`. `band` is
+ * the band's width over its height.
+ */
+export function coverIn(source: number, band: number, x: number, y: number, zoom: number) {
+  const c = source > band ? { w: source / band, h: 1 } : { w: 1, h: band / source }
+  const w = c.w * zoom
+  const h = c.h * zoom
+  return { w, h, left: (1 - w) * x, top: (1 - h) * y }
+}
+
+/**
+ * The card frame's sizes at 100, as shares of the frame's short side — `Framing.GLOW_AT_100`
+ * and `BORDER_AT_100` on the server, which the preview and the browser's export draw by.
+ */
+export const GLOW_AT_100 = 0.05
+export const BORDER_AT_100 = 0.02
+
+/** The card's glow (its blur) and border, in pixels of a `w`x`h` frame — `Framing.glow_px`. */
+export function cardPx(f: { glow?: number | undefined; border?: number | undefined }, w: number, h: number) {
+  const short = Math.min(w, h)
+  return {
+    glow: Math.round(((f.glow ?? 0) / 100) * GLOW_AT_100 * short),
+    border: Math.round(((f.border ?? 0) / 100) * BORDER_AT_100 * short),
+  }
+}
+
+type Box = { w: number; h: number; left: number; top: number }
+
+/**
+ * Where the card's glow and border go in the preview: each the picture's box grown by its
+ * margin on every side, as the frame's percentages, so the picture lands inside them where it
+ * is (`ffmpeg.place`'s `at`). The glow comes with its own sizes in the frame's short side —
+ * the picture's, its reach (three blurs, past which nothing shows) and its blur — for the
+ * canvas that draws it. `ratio` is the frame's width over its height.
+ */
+export function cardIn(box: Box | null, ratio: number, f: Pick<Framing, 'glow' | 'border'>) {
+  if (!box) return { glow: null, border: null }
+  //: The frame's sides in its short side, and the picture's box in them.
+  const wu = Math.max(1, ratio)
+  const hu = Math.max(1, 1 / ratio)
+  const around = (m: number) => ({
+    left: `${((box.left * wu - m) / wu) * 100}%`,
+    top: `${((box.top * hu - m) / hu) * 100}%`,
+    width: `${((box.w * wu + 2 * m) / wu) * 100}%`,
+    height: `${((box.h * hu + 2 * m) / hu) * 100}%`,
+  })
+  const sigma = ((f.glow ?? 0) / 100) * GLOW_AT_100
+  const border = ((f.border ?? 0) / 100) * BORDER_AT_100
+  return {
+    glow:
+      sigma > 0
+        ? { style: around(3 * sigma), reach: 3 * sigma, sigma, w: box.w * wu, h: box.h * hu }
+        : null,
+    border: border > 0 ? { style: around(border) } : null,
+  }
+}
+
+/**
+ * The backdrop as `ffmpeg.Framing` makes it: how many times smaller than the frame, and how
+ * blurred at that size. Below `SHARP_BELOW` it is made at full size, so it can be the footage
+ * itself, sharp and zoomed; from there up at an eighth, as it always was. The preview and the
+ * browser's export draw it with these, so all three are one picture.
+ */
+export const BACKDROP_SHARP_BELOW = 15
+export function backdropOf(blur: number): { shrink: number; sigma: number } {
+  const shrink = blur < BACKDROP_SHARP_BELOW ? 1 : 8
+  if (blur <= 0) return { shrink, sigma: 0 }
+  return { shrink, sigma: (Math.max(0.3, (6 * blur) / 40) * 8) / shrink }
+}
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
@@ -440,5 +599,74 @@ export function burntIn(cue: Cue, language: string | undefined): string {
 
 export function rushedAt(text: string, cps: number, windowMs: number): boolean {
   return windowMs * PACE_TOLERANCE < readableMs(text, cps)
+}
+
+/**
+ * Where the creator's voice-overs are heard over the playing video, on the edit's clock,
+ * merged as the export merges them (`ffmpeg.spoken_windows`, 250ms): what the video's sound
+ * and the music dip under. One that freezes the picture is heard in its hold, not over it.
+ */
+/** The least a dub's line keeps of itself when the line before it is stretched over it. */
+export const PUSHED_LEAST_MS = 500
+
+/**
+ * The latest line `i` may end. Never into the next line on a subtitled video: two captions
+ * would be burnt in on top of each other. On a dub, up to all but `PUSHED_LEAST_MS` of it — the
+ * next line is pushed along — because the voice is given its room by the next line's moment,
+ * and that is how a line the voice is cut off in is given the time to be said whole.
+ */
+export function lineCeiling(cues: readonly Cue[], i: number, total: number, pushes: boolean): number {
+  const next = cues[i + 1]
+  if (!next) return total
+  return pushes ? Math.max(next.startMs, next.endMs - PUSHED_LEAST_MS) : next.startMs
+}
+
+/** Where a voice being generated has got: the step running, and lines spoken of how many. */
+export type VoiceProgress = { step: string | null; done: number | null; of: number | null }
+
+/**
+ * What a voice being generated is doing now, in a sentence: the count of lines spoken while
+ * they are, else what the step is — or, before the server has said, the lines it will speak.
+ */
+export function voiceWorking(progress: VoiceProgress | null, lines: number): string {
+  const plural = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`
+  if (progress?.step === 'separate') return 'Getting the video’s sound ready…'
+  if (progress?.step === 'voice') return 'Putting the voice on the timeline…'
+  if (progress?.of) return `Speaking ${Math.min(progress.done ?? 0, progress.of)} of ${plural(progress.of)}…`
+  return `Speaking ${plural(lines)}…`
+}
+
+/**
+ * The voice typed words are spoken in: the first of `wanted` that is there to use — the one
+ * last spoken in, the video's own — else the creator's own, else the library's first.
+ */
+export function pickVoice(
+  voices: readonly VoiceOut[],
+  wanted: readonly (string | null | undefined)[],
+): string | null {
+  for (const id of wanted) if (id && voices.some((v) => v.id === id)) return id
+  return (voices.find((v) => v.mine) ?? voices[0])?.id ?? null
+}
+
+export function voiceOverWindows(pieces: readonly VoiceOver[], total: number): [number, number][] {
+  return mergeWindows(
+    pieces
+      .filter((p) => !p.freeze && (p.duration_ms ?? 0) > 0 && p.at_ms < total)
+      .map((p) => [p.at_ms, Math.min(total, p.at_ms + (p.duration_ms ?? 0))] as [number, number]),
+  )
+}
+
+/**
+ * Stretches of time as the export joins them (`ffmpeg.spoken_windows`): in order, and any two
+ * a breath apart (250ms or less) made one — a dub's lines and the creator's voice together.
+ */
+export function mergeWindows(spans: readonly (readonly [number, number])[]): [number, number][] {
+  const out: [number, number][] = []
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = out.at(-1)
+    if (last && a - last[1] <= 250) last[1] = Math.max(last[1], b)
+    else out.push([a, b])
+  }
+  return out
 }
 

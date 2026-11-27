@@ -8,7 +8,7 @@ import { rendersFinishRender, rendersGetRender, rendersGetRenderPlan, type Rende
 import '../api/client'
 import { mediaLink } from '../api/media'
 import { as } from '../api/queries/_shared'
-import { cannotMakeHere, type Plan } from './plan'
+import { cannotMakeHere, framePictures, type Plan } from './plan'
 import type { FromWorker, Links, ToWorker } from './worker'
 
 /** The export is one only the server can make yet; `message` says why, to the creator. */
@@ -86,7 +86,7 @@ async function described(renderId: string): Promise<Plan> {
 }
 
 /** Where every file the description names is fetched from: the uploads, the captions, the
- *  mark and the sound. */
+ *  mark, the side panels' and the background's pictures, and the sound. */
 async function linksFor(plan: Plan): Promise<Links> {
   const ids = [
     ...new Set([
@@ -95,6 +95,7 @@ async function linksFor(plan: Plan): Promise<Links> {
       ...(plan.layers ?? []).map((c) => c.asset_id),
       ...(plan.stickers ?? []).map((s) => s.asset_id),
       ...(plan.mark ? [plan.mark.asset_id] : []),
+      ...framePictures(plan),
       ...(plan.sound_asset_id ? [plan.sound_asset_id] : []),
     ]),
   ]

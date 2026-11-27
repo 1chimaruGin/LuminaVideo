@@ -24,8 +24,10 @@ from lumina.db.models import (
     Scene,
 )
 from lumina.domain.recipes import spec
-from lumina.execution import stages, timing
+from lumina.execution import dubtrack, stages, timing
 from lumina.intelligence import translate
+from lumina.state.assets import AssetStore
+from lumina.transcript.lines import seen
 
 
 @router.post("/{project_id}/timing", response_model=PlanOut)
@@ -131,6 +133,11 @@ async def fix_timing(
                 else:
                     scene.translations = {**scene.translations, shown: new}
                 rewritten += 1
+        #: A dub is heard as well as read. Its spoken lines that run past their room are
+        #: shortened too, measured by the voice itself: the burnt-in line is the spoken one,
+        #: so one rewrite fits both, and only those lines are spoken again.
+        if spec(project.recipe).voice_editable and shown == project.language:
+            rewritten += await _fit_voice(session, project, scenes, text_field)
 
     plan_row = await session.get(Plan, project.current_plan_id)
     if plan_row is not None:
@@ -157,6 +164,38 @@ async def fix_timing(
         rewritten=rewritten,
     )
     return await _plan(session, project.current_plan_id)
+
+
+async def _fit_voice(
+    session: Session, project: Project, scenes: list[Scene], text_field: str
+) -> int:
+    """Shorten the spoken lines too long to be said in their room at the project's pace, to
+    the share of their letters that fits (`translate.SPOKEN_EASE`); say how many changed.
+
+    Measured on the voice's own speech rather than a rate: a line is exactly as long as this
+    voice says it. One a little over is left (`translate.SPOKEN_SLACK`) — placing it starts
+    it early or holds the next line back a moment (`speak.layout`)."""
+    measured = await dubtrack.said(session, AssetStore(session), project, scenes)
+    over = [
+        m
+        for m in measured
+        if m.room_ms > 0 and m.said_ms > m.room_ms * translate.SPOKEN_EASE * translate.SPOKEN_SLACK
+    ]
+    if not over:
+        return 0
+    budgets = [
+        max(1, int(seen(m.text) * m.room_ms * translate.SPOKEN_EASE / m.said_ms)) for m in over
+    ]
+    shorter = await translate.condense([m.text for m in over], budgets, language=project.language)
+    changed = 0
+    #: `condense` leaves a line as it was when its answer cannot be used, so an unchanged
+    #: line here is one the engine could not shorten, not one that fits.
+    for m, new in zip(over, shorter, strict=True):
+        if new != m.text:
+            _write_text(m.scene, text_field, new)
+            changed += 1
+    log.info("timing.voice", project=str(project.id), over=len(over), shortened=changed)
+    return changed
 
 
 async def _shown_bounds(

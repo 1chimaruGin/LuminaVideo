@@ -93,6 +93,15 @@ def mark_box(size: Size, asset_id: uuid.UUID, *, ours: bool) -> Mark:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanHold:
+    """A moment the picture stops on (`ffmpeg.Hold`): `at_ms` in the video as laid out, held
+    for `ms`. The sound already has it (`ffmpeg.with_holds`)."""
+
+    at_ms: int
+    ms: int
+
+
+@dataclass(frozen=True, slots=True)
 class ExportPlan:
     """One export, described: its frame, the footage through its edit, the captions, the mark
     and the finished sound."""
@@ -118,6 +127,9 @@ class ExportPlan:
     cover: Blur | None = None
     #: What this export has that a browser cannot draw yet. Not empty: make it on the server.
     unsupported: tuple[str, ...] = ()
+    #: Where the picture stops, in order. `duration_ms` counts them; every other time here —
+    #: pieces, captions, layers, stickers — is in the video as laid out, before them.
+    holds: tuple[PlanHold, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         """As stored on the render (`Render.plan`) and served (`GET /renders/{id}/plan`)."""

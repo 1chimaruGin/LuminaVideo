@@ -384,18 +384,26 @@ export type DrawQuoteOut = {
 /**
  * How a dub sits over the creator's own sound.
  *
- * `original`: `under` keeps it, silenced only while the voice speaks — the music and the room
- * carry on between lines; `off` mutes it for the whole video, for footage whose sound is only
- * the speech being replaced. `fade`: under the voice, whether the original falls away over a
- * tenth of a second around each line or switches off and on.
+ * `original`: `kept`, the default, does nothing to it — it plays throughout at `volume`, its
+ * own voices included, and the dub is laid over it; `under` keeps it, silenced only while
+ * the voice speaks — the music and the room carry on between lines; `background` keeps it
+ * throughout with its voices taken out — the
+ * music and the room carry on under the lines too — wherever an upload has had them taken
+ * out (`stages.speaking.keep_background`), and is `under` where it has not; `off` mutes it
+ * for the whole video, for footage whose sound is only the speech being replaced. `fade`:
+ * under the voice, whether the original falls away over a tenth of a second around each
+ * line or switches off and on.
  */
 export type DubAudio = {
-    original?: 'under' | 'off';
+    original?: 'kept' | 'under' | 'background' | 'off';
     fade?: boolean;
     volume?: number;
     speed?: number;
     voice_volume?: number;
+    fit_lines?: boolean;
     music?: DubMusic | null;
+    voiceovers?: Array<VoiceOver>;
+    under_voiceover?: number;
 };
 
 /**
@@ -561,6 +569,7 @@ export type ExportPlanOut = {
     stickers?: Array<PlanStickerOut>;
     cover?: BlurOut | null;
     unsupported: Array<string>;
+    holds?: Array<PlanHoldOut>;
 };
 
 export type FaceOut = {
@@ -617,10 +626,27 @@ export type FramingIn = {
     x?: number;
     y?: number;
     zoom?: number;
-    background?: 'black' | 'blur' | 'color';
+    background?: 'black' | 'blur' | 'color' | 'image';
     color?: string;
     blur?: number;
+    dim?: number;
+    glow?: number;
+    border?: number;
+    border_color?: string;
     flip?: boolean;
+    panels?: boolean;
+    panel_size?: number;
+    top_x?: number;
+    top_y?: number;
+    top_zoom?: number;
+    bottom_x?: number;
+    bottom_y?: number;
+    bottom_zoom?: number;
+    top_image?: string | null;
+    bottom_image?: string | null;
+    top_none?: boolean;
+    bottom_none?: boolean;
+    background_image?: string | null;
 };
 
 /**
@@ -633,7 +659,24 @@ export type FramingOut = {
     background: string;
     color: string;
     blur: number;
+    dim?: number;
+    glow?: number;
+    border?: number;
+    border_color?: string;
     flip?: boolean;
+    panels?: boolean;
+    panel_size?: number;
+    top_x?: number;
+    top_y?: number;
+    top_zoom?: number;
+    bottom_x?: number;
+    bottom_y?: number;
+    bottom_zoom?: number;
+    top_image?: string;
+    bottom_image?: string;
+    top_none?: boolean;
+    bottom_none?: boolean;
+    background_image?: string;
 };
 
 /**
@@ -1037,6 +1080,8 @@ export type PhaseOut = {
     status: 'running' | 'ready' | 'failed';
     error?: string | null;
     steps: Array<PhaseStepOut>;
+    done?: number | null;
+    of?: number | null;
 };
 
 export type PhaseStepOut = {
@@ -1073,6 +1118,11 @@ export type PictureOut = {
     is_clip?: boolean;
 };
 
+export type PlanHoldOut = {
+    at_ms: number;
+    ms: number;
+};
+
 export type PlanOut = {
     id: string;
     project_id: string;
@@ -1105,8 +1155,16 @@ export type PlanOut = {
     voice_state?: ('none' | 'stale' | 'ready') | null;
     voice_unspoken?: number;
     voice_unspoken_lines?: Array<string>;
+    voice_cut_lines?: Array<string>;
+    voice_cut_needs?: {
+        [key: string]: number;
+    };
     shifted_ms?: number;
     dub_audio?: DubAudio;
+    backgrounds?: {
+        [key: string]: string;
+    };
+    separates?: boolean;
     language?: string;
     source_language?: string | null;
 };
@@ -1785,6 +1843,7 @@ export type TextLayerIn = {
     at?: {
         [key: string]: Spot;
     };
+    voiceover?: string | null;
 };
 
 /**
@@ -1798,7 +1857,8 @@ export type TextStyleOut = {
 };
 
 /**
- * Every text layer on the project, in drawing order (later ones on top).
+ * Every text layer on the project, in drawing order (later ones on top): thirty of the
+ * creator's own, and one for each voice-over that shows its words.
  */
 export type TextsIn = {
     layers?: Array<TextLayerIn>;
@@ -1968,6 +2028,42 @@ export type VoiceOut = {
     name?: string;
     quality?: 'free' | 'basic' | 'standard' | 'premium';
     per_minute?: number;
+};
+
+/**
+ * A piece of the creator's own voice — recorded in the editor or uploaded — laid over the
+ * video at a moment of the finished video: their commentary between the drama's lines.
+ *
+ * `at_ms` is in the finished video's time, as music is, so it stays where the creator put it
+ * whatever the edit before it. `volume` is its level, 0 to 2. `name` and `duration_ms` are
+ * the file's, for the timeline; the length is measured on upload, not trusted from here.
+ */
+export type VoiceOver = {
+    id: string;
+    asset_id: string;
+    at_ms: number;
+    volume?: number;
+    name?: string;
+    duration_ms?: number;
+    freeze?: boolean;
+    text?: string;
+    voice?: string;
+    speed?: number;
+    show_text?: boolean;
+};
+
+/**
+ * Typed words to be spoken as a voice-over: a new piece at `at_ms`, or — `id` naming one
+ * already there — that piece said again with these words, voice and pace.
+ */
+export type VoiceOverSayIn = {
+    id?: string | null;
+    at_ms?: number;
+    text: string;
+    voice: string;
+    speed?: number;
+    freeze?: boolean;
+    show_text?: boolean;
 };
 
 /**
@@ -3718,6 +3814,37 @@ export type ProjectsSetDubAudioResponses = {
 };
 
 export type ProjectsSetDubAudioResponse = ProjectsSetDubAudioResponses[keyof ProjectsSetDubAudioResponses];
+
+export type ProjectsSayVoiceoverData = {
+    body: VoiceOverSayIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/voiceovers/say';
+};
+
+export type ProjectsSayVoiceoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSayVoiceoverError = ProjectsSayVoiceoverErrors[keyof ProjectsSayVoiceoverErrors];
+
+export type ProjectsSayVoiceoverResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsSayVoiceoverResponse = ProjectsSayVoiceoverResponses[keyof ProjectsSayVoiceoverResponses];
 
 export type ScenesAddSceneData = {
     body: NewScene;

@@ -22,8 +22,9 @@ def test_burmese_is_read_by_the_syllable() -> None:
     were flagged too fast that a Burmese reader read comfortably."""
     assert timing.reading_units("ငိုလည်း အလကားပဲ။") == (6, 0), "six syllables"
     assert timing.reading_units("နင်က ဒီဒေသခံ မဟုတ်ဘူးလား။") == (10, 0)
-    #: Read at ten syllables a second, as the reader judged it.
-    assert timing.needed_ms("နင်က ဒီဒေသခံ မဟုတ်ဘူးလား။", "my") == 1000
+    #: Read at twelve syllables a second: the most a reader manages, not the comfortable ten
+    #: that flagged whole lines with no time left to give them (27 November).
+    assert timing.needed_ms("နင်က ဒီဒေသခံ မဟုတ်ဘူးလား။", "my") == round(10 / 12 * 1000)
     #: English keeps its spaces and its punctuation: its rate is measured with them.
     assert timing.reading_units("Hello there, world.") == (0, 19)
 

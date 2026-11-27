@@ -2607,16 +2607,143 @@ async def test_a_voice_is_previewed_by_a_job_and_the_voice_reuses_it(
     assert len(spoken) == 2, "the track heard is the track used"
 
 
-async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_date(
+async def test_keeping_the_voiceless_sound_on_an_older_dub_makes_it_then(api, user_id, clip, hears):
+    """A dub voiced before its upload's voices could be taken out has no voiceless copy; the
+    copy is made with the voice, so choosing to keep it would otherwise wait for a voice made
+    again. Chosen, it is queued for the asr pool there and then — once, for that upload."""
+    from lumina.db.base import sessionmaker_for
+    from lumina.domain.assets import BACKGROUND
+
+    run = uuid.uuid4().hex[:8]
+    hears(f"Keep the music {run}.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("v.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    #: The clip's bytes are every test's, so its row is shared: whatever an earlier run made
+    #: for it is taken off, and this one starts as a dub voiced before there was a copy.
+    async with sessionmaker_for()() as session:
+        upload = await session.get(Asset, uuid.UUID(up.json()["asset_id"]))
+        assert upload is not None
+        upload.provenance = {k: v for k, v in upload.provenance.items() if k != BACKGROUND}
+        await session.commit()
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "dub it",
+            "recipe": "dub",
+            "language": "my",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+    assert made.json()["backgrounds"] == {}
+    assert made.json()["separates"] is False, "no model set up in tests: not offered"
+
+    for _ in range(2):
+        chose = await api.put(
+            f"/projects/{project_id}/dub-audio",
+            headers=auth(user_id),
+            json={"original": "background"},
+        )
+        assert chose.status_code == 200, chose.text
+        assert chose.json()["dub_audio"]["original"] == "background"
+
+    jobs = (await api.get(f"/jobs?project_id={project_id}", headers=auth(user_id))).json()
+    queued = [j for j in jobs if j["stage"] == "separate"]
+    assert len(queued) == 1, "chosen twice, made once"
+
+
+async def test_a_dub_keeps_its_words_unless_asked_to_shorten_the_long_ones(
     api, user_id, clip, hears, monkeypatch
+):
+    """Generating the voice says the lines as the creator wrote them, a long one running on;
+    only with "Shorten lines too long to say" on are they rewritten to fit — and then kept
+    for "Reset pace"."""
+    from lumina.execution import speak
+    from lumina.intelligence import translate
+
+    async def long_say(text, *, language, voice):
+        #: Eight seconds a line, whatever it says: longer than any line's room in the clip.
+        return hashlib.sha256(text.encode()).digest() * (speak.RATE * speak.WIDTH * 8 // 32)
+
+    asked: list[list[str]] = []
+
+    async def shorter(lines, budgets, *, language):
+        asked.append(list(lines))
+        return [line[: max(1, len(line) // 2)] for line in lines]
+
+    monkeypatch.setattr(speak, "say", long_say)
+    monkeypatch.setattr(translate, "condense", shorter)
+    run = uuid.uuid4().hex[:8]
+    hears(f"The first thing he said {run}.", f"And the second thing {run}.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("v.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "dub it",
+            "recipe": "dub",
+            "language": "my",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    project_id = made.json()["project_id"]
+    await api.put(f"/projects/{project_id}/voice/Kore", headers=auth(user_id))
+    before = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert voiced.json()["voice_state"] == "ready"
+    assert asked == [], "shortened without being asked"
+    assert [s["translations"] for s in voiced.json()["scenes"]] == [
+        s["translations"] for s in before["scenes"]
+    ]
+    assert voiced.json()["pace_fixed"] is False
+    #: Kept as written, they cannot be said whole in a three-second clip: listed, to be fixed.
+    first, second = voiced.json()["scenes"]
+    assert voiced.json()["voice_cut_lines"] == [first["id"], second["id"]]
+    #: With the time each needs: eight seconds of speech, at the dub's 1.5x.
+    needs = round(8000 / 1.5)
+    assert voiced.json()["voice_cut_needs"] == {first["id"]: needs, second["id"]: needs}
+    #: One reworded is dealt with and no longer listed — the other still is, though the voice
+    #: is now out of date.
+    reworded = await api.patch(
+        f"/scenes/{first['id']}", headers=auth(user_id), json={"caption": f"Shorter {run}."}
+    )
+    assert reworded.status_code == 200, reworded.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert plan["voice_state"] == "stale"
+    assert plan["voice_cut_lines"] == [second["id"]]
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+
+    turned_on = await api.put(
+        f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"fit_lines": True}
+    )
+    assert turned_on.json()["dub_audio"]["fit_lines"] is True
+    again = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert asked, "asked to shorten, and nothing was"
+    assert again.json()["pace_fixed"] is True, "the words it replaced are kept for Reset pace"
+
+
+async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_date(
+    api, maker, user_id, clip, hears, monkeypatch
 ):
     """Captions first, then "Generate voice", then the export — which needs that voice, and
     needs it to say what the subtitles say now."""
+    from lumina.db.models import Project
     from lumina.execution import speak
 
     spoken: list[str] = []
+    #: How far the voice phase said it had got, read from beside it as each line is spoken.
+    counted: list[dict | None] = []
 
     async def fake_say(text, *, language, voice):
+        async with maker() as s:
+            phases = await s.scalar(select(Project.phases).where(Project.id == project_id))
+            counted.append((phases or {}).get("voice", {}).get("said"))
         spoken.append(text)
         #: Audio that depends on the words, as speech does. Stored audio is deduplicated by its
         #: bytes, so a constant here would land on an earlier run's line and its key.
@@ -2661,11 +2788,20 @@ async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_dat
     assert plan["voice_state"] == "ready"
     assert len({s["vo_asset_id"] for s in plan["scenes"]}) == 1, "one track for the upload"
     assert sorted(spoken) == sorted([f"Ancient China {run}.", f"The sun is shining {run}."])
-    #: Two jobs: the lines spoken by the light pool, the track put together by the render pool
-    #: — whose worker is the only one that runs `voice`.
+    #: Told as it went — none spoken of two when the first was asked for — and not left on
+    #: the record once the step was done.
+    assert counted[0] == {"done": 0, "of": 2}, counted
+    #: Three jobs: the upload's voices taken out of its sound by the asr pool (nothing to do
+    #: here: no model in tests), the lines spoken by the light pool, the track put together by
+    #: the render pool — whose worker is the only one that runs `voice`.
     record = (await api.get(f"/projects/{project_id}", headers=auth(user_id))).json()
+    assert record["phases"]["voice"]["done"] is None
     steps = record["phases"]["voice"]["steps"]
-    assert [(s["stage"], s["state"]) for s in steps] == [("speak", "done"), ("voice", "done")]
+    assert [(s["stage"], s["state"]) for s in steps] == [
+        ("separate", "done"),
+        ("speak", "done"),
+        ("voice", "done"),
+    ]
 
     #: Moved, not reworded: out of date in where its lines sit, with nothing to speak — so
     #: the editor can put it right by itself, for no quota.
@@ -2748,12 +2884,18 @@ async def test_how_a_dub_sits_over_the_original_is_kept_with_the_project(api, us
     )
     project_id = made.json()["project_id"]
     assert made.json()["dub_audio"] == {
-        "original": "under",
+        #: Left as it is unless the creator chooses otherwise.
+        "original": "kept",
         "fade": True,
         "volume": 1.0,
-        "speed": 1.0,
+        #: A dub's voice starts at the pace its translated lines fit (`voice_speed`).
+        "speed": 1.5,
         "voice_volume": 1.0,
+        #: The creator's words spoken as written unless they ask for long ones shortened.
+        "fit_lines": False,
         "music": None,
+        "voiceovers": [],
+        "under_voiceover": 0.2,
     }
 
     set_ = await api.put(
@@ -2775,7 +2917,10 @@ async def test_how_a_dub_sits_over_the_original_is_kept_with_the_project(api, us
         "volume": 1.5,
         "speed": 1.25,
         "voice_volume": 0.8,
+        "fit_lines": False,
         "music": None,
+        "voiceovers": [],
+        "under_voiceover": 0.2,
     }
 
     #: Music has to be a sound file: the upload this project was made from is a video.
@@ -2785,6 +2930,13 @@ async def test_how_a_dub_sits_over_the_original_is_kept_with_the_project(api, us
         json={"music": {"asset_id": up.json()["asset_id"]}},
     )
     assert not_music.status_code == 400, not_music.text
+    #: And so does a voice-over.
+    not_voice = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={"voiceovers": [{"id": "v", "asset_id": up.json()["asset_id"], "at_ms": 0}]},
+    )
+    assert not_voice.status_code == 400, not_voice.text
 
     loud = await api.put(
         f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"volume": 3}
@@ -2981,6 +3133,111 @@ async def _subtitled(api, user_id, clip) -> str:
         },
     )
     return made.json()["project_id"]
+
+
+async def test_typed_words_are_spoken_as_a_voice_over_and_shown_while_heard(
+    api, maker, user_id, clip, monkeypatch
+):
+    """The creator's commentary, typed: spoken in the voice and pace picked, put on the mix
+    where they asked, charged on what was said — and its words on the picture as a text layer
+    that follows the piece, whatever the editor sends."""
+    from lumina.execution import speak
+    from lumina.intelligence.pricing import voice_price
+
+    async def lines(texts, *, language, voice, on_said=None):
+        return [b"\0\0" * speak.RATE for _ in texts]  # each sentence one second
+
+    monkeypatch.setattr(speak, "lines", lines)
+    project_id = await _subtitled(api, user_id, clip)
+    language = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()[
+        "language"
+    ]
+    voice = (
+        await api.get("/projects/voices", params={"language": language}, headers=auth(user_id))
+    ).json()[0]["id"]
+
+    async def available() -> int:
+        async with maker() as s:
+            return int((await Ledger(s).balance(user_id))[0])
+
+    async def texts() -> list[dict]:
+        listed = (await api.get("/projects", headers=auth(user_id))).json()
+        return next(p for p in listed if p["id"] == project_id)["texts"]["layers"]
+
+    before = await available()
+    said = await api.post(
+        f"/projects/{project_id}/voiceovers/say",
+        headers=auth(user_id),
+        json={"at_ms": 500, "text": "Watch her face. She knows.", "voice": voice},
+    )
+    assert said.status_code == 200, said.text
+    [piece] = said.json()["dub_audio"]["voiceovers"]
+    #: Two sentences of a second each, a quarter second between.
+    assert piece["duration_ms"] == 2250 and piece["at_ms"] == 500
+    assert piece["text"] == "Watch her face. She knows." and piece["show_text"] is True
+    assert before - await available() == int(voice_price(2250, voice))
+    audio = await api.get(f"/assets/{piece['asset_id']}", headers=auth(user_id))
+    assert audio.content.startswith(b"RIFF")
+
+    [layer] = await texts()
+    assert layer["voiceover"] == piece["id"]
+    assert (layer["text"], layer["start_ms"], layer["end_ms"]) == (piece["text"], 500, 2750)
+
+    #: Frozen, it is heard in a hold that takes none of the video's time: its words end at its
+    #: moment, on the frame the picture holds. The words sent are not the sound's, and lose.
+    frozen = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={"voiceovers": [{**piece, "freeze": True, "text": "Something else"}]},
+    )
+    assert frozen.status_code == 200, frozen.text
+    assert frozen.json()["dub_audio"]["voiceovers"][0]["text"] == "Watch her face. She knows."
+    [layer] = await texts()
+    assert (layer["start_ms"], layer["end_ms"]) == (380, 500)
+
+    #: A list sent before the piece was spoken does not take its words away; one that restyles
+    #: the layer keeps the style, but not other words or another time.
+    stale = await api.put(
+        f"/projects/{project_id}/texts", headers=auth(user_id), json={"layers": []}
+    )
+    assert [x["voiceover"] for x in stale.json()["texts"]["layers"]] == [piece["id"]]
+    restyled = await api.put(
+        f"/projects/{project_id}/texts",
+        headers=auth(user_id),
+        json={"layers": [{**layer, "style": "paper", "text": "Other", "start_ms": 0}]},
+    )
+    [layer] = restyled.json()["texts"]["layers"]
+    assert (layer["style"], layer["text"], layer["start_ms"]) == ("paper", piece["text"], 380)
+
+    #: Said again in other words: the same piece, at the same moment, with a new sound.
+    again = await api.post(
+        f"/projects/{project_id}/voiceovers/say",
+        headers=auth(user_id),
+        json={"id": piece["id"], "at_ms": 9000, "text": "Look.", "voice": voice, "freeze": True},
+    )
+    [redone] = again.json()["dub_audio"]["voiceovers"]
+    assert (redone["id"], redone["at_ms"], redone["text"]) == (piece["id"], 500, "Look.")
+    assert redone["asset_id"] != piece["asset_id"] and redone["duration_ms"] == 1000
+    [layer] = await texts()
+    assert (layer["text"], layer["style"]) == ("Look.", "paper")
+
+    #: Its words hidden: the layer goes.
+    hidden = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={"voiceovers": [{**redone, "show_text": False}]},
+    )
+    assert hidden.status_code == 200, hidden.text
+    assert await texts() == []
+
+    #: A voice this account may not use is refused before anything is said or charged.
+    left = await available()
+    other = await api.post(
+        f"/projects/{project_id}/voiceovers/say",
+        headers=auth(user_id),
+        json={"text": "Hello.", "voice": "house:m1"},
+    )
+    assert other.status_code == 400 and await available() == left
 
 
 def _fake_translator(monkeypatch) -> dict[str, int]:

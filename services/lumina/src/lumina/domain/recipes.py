@@ -62,6 +62,10 @@ _JOIN = (*_LISTEN, Stage.PLAN, Stage.TRANSLATE)
 #: render pool, ffmpeg). Two steps because the two halves need different machines.
 _VOICE = (Stage.SPEAK, Stage.VOICE)
 
+#: A voice over the creator's upload: first its voices taken out of the upload's sound, once
+#: (the asr pool, a local model), so the dub can keep the music and effects under it.
+_DUB_VOICE = (Stage.SEPARATE, *_VOICE)
+
 
 @dataclass(frozen=True)
 class RecipeSpec:
@@ -96,6 +100,10 @@ class RecipeSpec:
     #: line that ended early left dead air — 13% of one recap, up to 4.6 s at a time; in a dub
     #: the same gap is a pause the speaker took, and is kept.
     fills_windows: bool = False
+    #: The pace its voice starts at (`DubAudio.speed`), the creator's to change. A dub's
+    #: translated lines run longer than the speech they replace; at the natural pace most of
+    #: a drama's did not fit, and 1.5x is the pace creators settled on for it.
+    voice_speed: float = 1.0
     #: It can move to another switchable lane after it exists (a subtitle becomes a dub by
     #: adding the voice, and goes back by removing it).
     switchable: bool = False
@@ -174,6 +182,12 @@ class RecipeSpec:
         return tuple(seen)
 
     @property
+    def keeps_background(self) -> bool:
+        """Its voice goes over the creator's upload, whose voices are taken out of its sound
+        first so the dub can keep the rest (`Stage.SEPARATE`)."""
+        return Stage.SEPARATE in self.steps
+
+    @property
     def voiced_on_request(self) -> bool:
         """Its voice is made when the creator asks — once the words are right — rather than
         with the draft. A dub's voice made at the start found no voice, kept the original
@@ -209,7 +223,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             Recipe.DUB,
             phases={
                 Phase.PREPARE: (*_LISTEN, Stage.PLAN, Stage.TRANSLATE),
-                Phase.VOICE: _VOICE,
+                Phase.VOICE: _DUB_VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
                 Phase.JOIN: _JOIN,
@@ -220,6 +234,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             joins=True,
             merges_heard_lines=True,
             switchable=True,
+            voice_speed=1.5,
             progress=(Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.VOICE, Stage.COMPOSE),
         ),
         # The creator writes the words: the script is split into lines (and grown toward the
@@ -246,7 +261,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             Recipe.RECAP,
             phases={
                 Phase.PREPARE: (*_LISTEN, Stage.WRITE, Stage.PLAN),
-                Phase.VOICE: _VOICE,
+                Phase.VOICE: _DUB_VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
             },

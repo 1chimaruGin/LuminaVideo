@@ -9,7 +9,6 @@ is; music is a job, like a video's music, and holds its flat price until it is m
 
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import UTC, datetime
 
@@ -34,10 +33,6 @@ router = APIRouter(prefix="/studio", tags=["studio"])
 
 #: The longest script spoken at once: a few minutes of speech.
 MAX_CHARS = 5_000
-#: Silence between two sentences of a script.
-GAP_MS = 250
-#: Where a script is split into the lines that are spoken one by one.
-_SENTENCE = re.compile(r"(?<=[.!?။\n])\s*")
 
 
 class SpeechIn(BaseModel):
@@ -79,11 +74,6 @@ class MusicStarted(BaseModel):
     price: int
 
 
-def sentences(text: str) -> list[str]:
-    """A script as the lines it is spoken in: at each sentence's end and each new line."""
-    return [s.strip() for s in _SENTENCE.split(text) if s.strip()]
-
-
 @router.get("/speech", response_model=list[SpeechOut])
 async def spoken(channel: CurrentChannel) -> list[SpeechOut]:
     """The scripts this channel has had spoken, newest first."""
@@ -114,13 +104,10 @@ async def speak_script(
     if int(least) > available:
         raise holds.short_of_credits("not enough credits to speak this", least, available)
 
-    lines = sentences(body.text)
     try:
-        said = await speak.lines(lines, language=body.language, voice=body.voice)
+        pcm = await speak.script(body.text, language=body.language, voice=body.voice)
     except speak.NoVoiceError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    gap = b"\0\0" * (speak.RATE * GAP_MS // 1000)
-    pcm = gap.join(p for p in said if p)
     ms = len(pcm) // speak.WIDTH * 1000 // speak.RATE
     if not ms:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "nothing in it to say")

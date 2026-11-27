@@ -74,6 +74,7 @@ from lumina.api.schemas.editing import (
     TracksIn,
     Typeface,
     VideoOut,
+    VoiceOverSayIn,
 )
 from lumina.api.schemas.generate import (
     AdPriceOut,
@@ -287,5 +288,6 @@ __all__ = [
     "VoiceCloneIn",
     "VoiceCloneOut",
     "VoiceOut",
+    "VoiceOverSayIn",
     "VoicePriceOut",
 ]

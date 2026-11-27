@@ -59,7 +59,8 @@ class Ask:
     #: Gemini: sampling temperature. Claude and OpenAI run at their defaults (OpenAI's reasoning
     #: models refuse any other).
     temperature: float | None = None
-    #: Gemini: collect the answer as it is written. See `vendors.google.streamed` for why.
+    #: Collect the answer as it is written. Gemini: see `vendors.google.streamed` for why.
+    #: Claude: what lets `max_tokens` go past what one unstreamed response may take.
     stream: bool = False
     #: Gemini: the request deadline in seconds. None is the client's default.
     timeout_s: int | None = None

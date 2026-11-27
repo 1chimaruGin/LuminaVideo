@@ -43,7 +43,7 @@ import {
   strokeStyle,
 } from './Preview'
 import { type MusicPlacement } from './Timeline'
-import { MAX_ZOOM } from './model'
+import { MAX_ZOOM, PANEL_MAX, PANEL_MIN, type PanelShows } from './model'
 import { API_BASE } from '../../../api/client'
 import { Select } from '../../../ui/Select'
 import { MAX_STICKERS, STICKER_SIZE_MAX, STICKER_SIZE_MIN, clampStickerSize } from './stickers'
@@ -1309,20 +1309,135 @@ export type FramingControls = {
   fill: boolean
   /** Nothing shows around the picture — filled or zoomed past it — so the background is moot. */
   covered: boolean
-  background: 'blur' | 'color'
+  background: 'blur' | 'color' | 'image'
+  /** The picture behind the footage when the background is one: an upload's id. */
+  backgroundImage: string | null
   colour: string
   /** How blurred the backdrop is, 0–100. */
   blur: number
+  /** How much darker the backdrop is, 0–100. */
+  dim: number
+  /** The picture as a card: its glow and border, 0–100, and the border's colour. */
+  glow: number
+  border: number
+  borderColor: string
   zoom: number
   /** Mirrored left to right. */
   flip: boolean
   onFlip: (flip: boolean) => void
   onFit: () => void
   onFill: () => void
-  onBackground: (background: 'blur' | 'color') => void
+  onBackground: (background: 'blur' | 'color' | 'image') => void
+  /** A picture behind the footage — which makes it the background. */
+  onBackgroundImage: (id: string) => void
   onColour: (colour: string) => void
   onBlur: (blur: number) => void
+  onDim: (dim: number) => void
+  onGlow: (glow: number) => void
+  onBorder: (border: number) => void
+  onBorderColor: (colour: string) => void
   onZoom: (zoom: number) => void
+  /** Three panels: the same moment above and below the picture, each zoomed on its own. */
+  panels: boolean
+  /** Each side panel's percent of the frame's height. */
+  panelSize: number
+  topZoom: number
+  bottomZoom: number
+  onPanels: (panels: boolean) => void
+  onPanelSize: (size: number) => void
+  onTopZoom: (zoom: number) => void
+  onBottomZoom: (zoom: number) => void
+  /** A picture in a side panel in place of the footage: its asset id, or none. */
+  topShows: PanelShows
+  bottomShows: PanelShows
+  /** A picture for a side panel, or none for the video's same moment. */
+  onPanelImage: (which: 'top' | 'bottom', id: string | null) => void
+  /** Nothing in a side panel: the background's colour. */
+  onPanelNone: (which: 'top' | 'bottom') => void
+  /** Upload a picture for a side panel or the background — given by the screen, which owns
+   *  the upload. */
+  onPanelFile?: (which: PictureSlot, file: File) => void
+  /** Whose picture is going up now, and what went wrong with the last one. */
+  panelUploading?: PictureSlot | null
+  panelProblem?: string | null
+  panelProblemAt?: PictureSlot | null
+}
+
+/** Where an uploaded picture goes: a side panel, or behind the footage. */
+export type PictureSlot = 'top' | 'bottom' | 'background'
+
+/**
+ * One side panel of three: nothing but the background's colour, the video's same moment, or
+ * a picture the creator uploads — a title, the channel's banner — and how far the video or
+ * picture is zoomed. Choosing Picture asks for the file; choosing it again changes it.
+ */
+function PanelSide({ framing, which }: { framing: FramingControls; which: 'top' | 'bottom' }) {
+  const name = which === 'top' ? 'Top' : 'Bottom'
+  const shows = which === 'top' ? framing.topShows : framing.bottomShows
+  const zoom = which === 'top' ? framing.topZoom : framing.bottomZoom
+  const uploading = framing.panelUploading === which
+  return (
+    <>
+      <div className="ed2-shape-row">
+        <small>{name}</small>
+        <div className="ed2-seg" role="radiogroup" aria-label={`What the ${which} panel shows`}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={shows === 'none'}
+            title="Nothing — the background's colour"
+            onClick={() => framing.onPanelNone(which)}
+          >
+            None
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={shows === 'video'}
+            title="The same moment of the video"
+            onClick={() => framing.onPanelImage(which, null)}
+          >
+            Video
+          </button>
+          <label
+            role="radio"
+            aria-checked={shows === 'picture'}
+            title={shows === 'picture' ? 'Choose another picture' : 'A picture of your own'}
+            data-busy={uploading || undefined}
+          >
+            {uploading ? 'Adding…' : shows === 'picture' ? 'Picture ✎' : 'Picture'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              disabled={uploading || !framing.onPanelFile}
+              aria-label={`A picture for the ${which} panel`}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) framing.onPanelFile?.(which, file)
+                e.target.value = ''
+              }}
+            />
+          </label>
+        </div>
+      </div>
+      {shows === 'none' ? null : (
+        <div className="ed2-shape-row">
+          <small>Zoom</small>
+          <input
+            type="range"
+            min={1}
+            max={MAX_ZOOM}
+            step={0.05}
+            value={zoom}
+            aria-label={`Zoom the ${which} panel`}
+            onChange={(e) => (which === 'top' ? framing.onTopZoom : framing.onBottomZoom)(Number(e.target.value))}
+          />
+          <small className="ed2-bg-num">{zoom.toFixed(1)}×</small>
+        </div>
+      )}
+    </>
+  )
 }
 
 /** The small glyph under a ratio, for the shapes known by where they are posted. */
@@ -1461,6 +1576,56 @@ export function BackgroundPanel({
         </div>
         <small className="ed2-shape-note">Drag the picture to move it; scroll over it to zoom.</small>
       </div>
+      {/* Layout: the picture alone, or three panels — the same moment above and below it, each
+          zoomed and moved on its own by dragging and scrolling over it. */}
+      <div className="ed2-bg-part">
+        <b className="ed2-bg-head">Layout</b>
+        <div className="ed2-seg" role="radiogroup" aria-label="Layout">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!framing.panels}
+            title="The picture alone"
+            onClick={() => framing.onPanels(false)}
+          >
+            One
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={framing.panels}
+            title="The same moment above and below the picture"
+            onClick={() => framing.onPanels(true)}
+          >
+            Three panels
+          </button>
+        </div>
+        {framing.panels ? (
+          <>
+            <div className="ed2-shape-row">
+              <small>Height</small>
+              <input
+                type="range"
+                min={PANEL_MIN}
+                max={PANEL_MAX}
+                step={1}
+                value={framing.panelSize}
+                aria-label="How tall the top and bottom panels are"
+                onChange={(e) => framing.onPanelSize(Number(e.target.value))}
+              />
+              <small className="ed2-bg-num">{Math.round(framing.panelSize)}%</small>
+            </div>
+            <PanelSide framing={framing} which="top" />
+            <PanelSide framing={framing} which="bottom" />
+            {framing.panelProblem && framing.panelProblemAt !== 'background' ? (
+              <small className="ed2-shape-note" role="alert" data-bad>
+                {framing.panelProblem}
+              </small>
+            ) : null}
+            <small className="ed2-shape-note">Drag a panel to choose what it shows; scroll over it to zoom.</small>
+          </>
+        ) : null}
+      </div>
       {/* Mirror: the footage turned left to right — captions, text and stickers stay readable. */}
       <div className="ed2-bg-part">
         <b className="ed2-bg-head">Mirror</b>
@@ -1498,6 +1663,7 @@ export function BackgroundPanel({
             [
               ['blur', 'Blur'],
               ['color', 'Colour'],
+              ['image', 'Image'],
             ] as const
           ).map(([id, name]) => (
             <button
@@ -1535,6 +1701,35 @@ export function BackgroundPanel({
               />
               <small className="ed2-bg-num">{Math.round(framing.blur)}</small>
             </>
+          ) : framing.background === 'image' ? (
+            <>
+              {/* A picture of the creator's own behind the footage — covering the frame,
+                  centred, never mirrored. Chosen here, and changed by choosing again. */}
+              <small>Picture</small>
+              <label
+                className="ed2-bg-pick"
+                data-busy={framing.panelUploading === 'background' || undefined}
+                data-off={framing.covered || undefined}
+              >
+                {framing.panelUploading === 'background'
+                  ? 'Adding…'
+                  : framing.backgroundImage
+                    ? 'Change picture'
+                    : 'Choose a picture'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  disabled={framing.covered || framing.panelUploading === 'background' || !framing.onPanelFile}
+                  aria-label="A picture for the background"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) framing.onPanelFile?.('background', file)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </>
           ) : (
             <>
               <small>Colour</small>
@@ -1549,6 +1744,30 @@ export function BackgroundPanel({
             </>
           )}
         </div>
+        {/* A row of its own, as Amount has: side by side they ran past the panel's edge.
+            Down to Amount 0 the backdrop is the footage itself, zoomed in and sharp; darker,
+            the picture stands out from it. */}
+        {framing.background === 'blur' ? (
+          <div className="ed2-shape-row">
+            <small>Darkness</small>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={framing.dim}
+              disabled={framing.covered}
+              aria-label="How much darker the background is"
+              onChange={(e) => framing.onDim(Number(e.target.value))}
+            />
+            <small className="ed2-bg-num">{Math.round(framing.dim)}</small>
+          </div>
+        ) : null}
+        {framing.background === 'image' && framing.panelProblem && framing.panelProblemAt === 'background' ? (
+          <small className="ed2-shape-note" role="alert" data-bad>
+            {framing.panelProblem}
+          </small>
+        ) : null}
         {framing.covered ? (
           <small className="ed2-shape-note">
             {ownFrame
@@ -1556,6 +1775,45 @@ export function BackgroundPanel({
               : 'The picture covers the frame, so nothing shows around it.'}
           </small>
         ) : null}
+      </div>
+      {/* The picture as a card on any background: a glow of its own colours past its edges,
+          and a border round it. Nothing to see while the picture covers the frame. */}
+      <div className="ed2-bg-part" data-off={framing.covered || undefined}>
+        <b className="ed2-bg-head">Card</b>
+        <div className="ed2-shape-row">
+          <small>Glow</small>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={framing.glow}
+            disabled={framing.covered}
+            aria-label="How far the picture's glow spreads"
+            onChange={(e) => framing.onGlow(Number(e.target.value))}
+          />
+          <small className="ed2-bg-num">{Math.round(framing.glow)}</small>
+        </div>
+        <div className="ed2-shape-row">
+          <small>Border</small>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={framing.border}
+            disabled={framing.covered}
+            aria-label="How thick the border is"
+            onChange={(e) => framing.onBorder(Number(e.target.value))}
+          />
+          <ColorPick
+            label="Border colour"
+            align="left"
+            disabled={framing.covered}
+            value={framing.borderColor}
+            onChange={framing.onBorderColor}
+          />
+        </div>
       </div>
     </section>
   )
@@ -1823,11 +2081,22 @@ export function TextLayers({
               ×
             </button>
           </div>
-          <LayerText
-            text={l.text ?? ''}
-            onText={(text) => onPatch(l.id, { text })}
-          />
-          <div className="ed-layer-time ed-time-tight">
+          {/* A voice-over's words: what it says and when, both the piece's — only the look
+              and the place are set here. */}
+          {l.voiceover ? (
+            <p className="ed-layer-said">
+              <span>{l.text}</span>
+              <small>
+                Your voice-over’s words, shown while it is heard. Change them in Audio → Your voice.
+              </small>
+            </p>
+          ) : (
+            <LayerText
+              text={l.text ?? ''}
+              onText={(text) => onPatch(l.id, { text })}
+            />
+          )}
+          <div className="ed-layer-time ed-time-tight" hidden={Boolean(l.voiceover)}>
             {/* The arrow is held to the end, so a range that breaks reads start, then "→ end". */}
             <span>
               {formatPosition(l.start_ms ?? 0, true)} →{' '}

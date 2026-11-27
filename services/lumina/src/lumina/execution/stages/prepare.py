@@ -30,17 +30,23 @@ from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
 from lumina.domain.plan import SceneState
 from lumina.domain.recipes import spec
-from lumina.execution import compose, speak, stages, subtitles
+from lumina.execution import compose, dubtrack, speak, stages, subtitles
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
 from lumina.execution.transcribe import AUTO
 from lumina.intelligence import footage, recap, translate, turns
-from lumina.intelligence.languages import detect, detect_all, get_pack, split_sentences
+from lumina.intelligence.languages import (
+    LanguagePack,
+    detect,
+    detect_all,
+    get_pack,
+    split_sentences,
+)
 from lumina.intelligence.moments import said
 from lumina.state import channels
 from lumina.state.assets import AssetStore
-from lumina.transcript.lines import Segment
+from lumina.transcript.lines import Segment, at_sentences
 
 log = structlog.get_logger(__name__)
 
@@ -215,6 +221,10 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
         #: Two speakers heard as one line, with no pause between, are made two lines. Not a
         #: creator's own subtitle file: its lines are theirs.
         lines = await turns.split(lines, language=str(listen["language"]))
+        if spec(project.recipe).merges_heard_lines:
+            #: One sentence per piece: the translation joins pieces of a sentence back, and
+            #: never past a sentence's end (`transcript.lines.at_sentences`).
+            lines = at_sentences(lines, _pack_or_none(str(listen["language"])))
     if spec(project.recipe).writes_over_source:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
@@ -255,6 +265,14 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
         windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in lines],
         words=[list(x.get("words") or []) for x in lines],
     )
+
+
+def _pack_or_none(code: str) -> LanguagePack | None:
+    """The language heard in, where it is one Lumina has a pack for — not `auto`."""
+    try:
+        return get_pack(code)
+    except KeyError:
+        return None
 
 
 #: How far around a moment its lines are planned, so trimming it outwards keeps its captions.
@@ -550,6 +568,9 @@ async def translate_plan(ctx: Ctx, project: Project, ask: Ask, source: Found) ->
                     ),
                     title=project.title,
                     story=story,
+                    #: The creator's words in full unless they asked for long lines to be
+                    #: shortened; then fitted at the pace their voice speaks.
+                    fit_at=dubtrack.speed_of(project) if dubtrack.fits_lines(project) else None,
                 )
             except translate.TranslationUnavailableError as exc:
                 raise StepFailedError(str(exc)) from exc

@@ -449,6 +449,7 @@ async def cut(
     keep_under: list[tuple[int, int]] | None = None,
     fade_ms: int = DUB_FADE_MS,
     volume: float = 1.0,
+    background: Path | None = None,
 ) -> Path:
     """Take one moment out of a long video and reframe it for vertical.
 
@@ -468,7 +469,8 @@ async def cut(
     `audio` replaces the clip's sound with the same stretch of another track — a dub, which is
     laid out in this upload's time, so the same in and out points keep the voice in sync.
     With `keep_under` — the windows the dub speaks in, in the upload's time — the clip's own
-    sound stays, silenced only under them (`dub_under`).
+    sound stays, silenced only under them (`dub_under`). With `background`, that track is the
+    sound kept, whole, under the dub (`_sound_of`).
     """
     extra, sound = _sound_of(
         start_ms=start_ms,
@@ -478,6 +480,7 @@ async def cut(
         fade_ms=fade_ms,
         volume=volume,
         picture=True,
+        background=background,
     )
     await run(
         "-ss",
@@ -521,11 +524,25 @@ def _sound_of(
     fade_ms: int,
     volume: float,
     picture: bool,
+    background: Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """One cut's sound: the input it needs besides its upload, and how it is mapped — the
     dub's stretch over it, silence where the upload has none, or the upload's own sound at
     the creator's level. Shared by `cut` and `cut_sound`, so a piece sounds the same whether
-    its picture is encoded with it or in the final pass."""
+    its picture is encoded with it or in the final pass.
+
+    With `background` — the upload's sound with its voices taken out, in the upload's own
+    time — that is the sound kept instead of the upload's, and nothing is silenced under the
+    dub: there is no voice left in it to clash with."""
+    if background is not None:
+        extra = ["-ss", f"{start_ms / 1000:.3f}", "-i", str(background)]
+        video = ["-map", "0:v:0"] if picture else []
+        if audio is None:
+            level = ["-af", f"volume={volume:.3f}"] if abs(volume - 1.0) > 1e-3 else []
+            return extra, [*video, "-map", "1:a:0", *level]
+        extra += ["-ss", f"{start_ms / 1000:.3f}", "-i", str(audio)]
+        under = dub_under("1:a", "2:a", "aout", [], fade_ms=fade_ms, volume=volume)
+        return extra, ["-filter_complex", under, *video, "-map", "[aout]"]
     mixed = audio is not None and keep_under is not None and not silent
     if audio is not None:
         extra = ["-ss", f"{start_ms / 1000:.3f}", "-i", str(audio)]
@@ -564,6 +581,7 @@ async def cut_sound(
     keep_under: list[tuple[int, int]] | None = None,
     fade_ms: int = DUB_FADE_MS,
     volume: float = 1.0,
+    background: Path | None = None,
 ) -> Path:
     """One cut's sound alone, as `cut` makes it, for a piece whose picture is cut in the final
     pass (`Piece`, `stitch`) — so the video is encoded once rather than once per piece and
@@ -581,6 +599,7 @@ async def cut_sound(
         fade_ms=fade_ms,
         volume=volume,
         picture=False,
+        background=background,
     )
     await run(
         "-ss",

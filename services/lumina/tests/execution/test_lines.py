@@ -417,6 +417,31 @@ def test_two_lines_meeting_the_voice_never_overlap() -> None:
     assert out[0].end_ms + lines.GAP_MS <= out[1].start_ms
 
 
+def test_a_line_heard_over_silence_is_dropped() -> None:
+    """A speech model writes words into a pause — "民生" in a gap 41 dB quieter than the lines
+    either side — and translated, it became a caption over nothing."""
+    said = [
+        Segment("又闯祸了。", 500, 800),
+        Segment("民生。", 2_700, 800),
+        Segment("告状了。", 4_500, 800),
+    ]
+    out = lines.fit(said, voice((500, 1_300), (4_500, 5_300)))
+    assert [s.text for s in out] == ["又闯祸了。", "告状了。"]
+
+
+def test_a_word_timed_just_off_the_voice_is_kept() -> None:
+    """The trailing word of a sentence cut in two, timed a little after the voice ends: within
+    the reach an edge may move, so it is speech, not an invention."""
+    out = lines.fit([Segment("娇。", 2_000 + lines.SNAP_MS - 40, 600)], voice((1_000, 2_000)))
+    assert [s.text for s in out] == ["娇。"]
+
+
+def test_a_line_past_what_was_measured_is_never_judged() -> None:
+    said = [Segment("one", 1_000, 800), Segment("late", 7_000, 800)]
+    out = lines.fit(said, voice((1_000, 1_800)))
+    assert [s.text for s in out] == ["one", "late"]
+
+
 # ── Spaced like subtitles ───────────────────────────────────────────────────────────────────
 
 

@@ -116,6 +116,10 @@ class PhaseOut(BaseModel):
     #: The sentence to show when it failed.
     error: str | None = None
     steps: list[PhaseStepOut]
+    #: While it runs, how far its step is through the work it counts — lines spoken, of how
+    #: many to speak — where the step counts at all.
+    done: int | None = None
+    of: int | None = None
 
 
 class VoiceOut(BaseModel):

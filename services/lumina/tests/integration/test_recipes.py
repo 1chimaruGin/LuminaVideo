@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import uuid
 from pathlib import Path
 
@@ -641,16 +642,412 @@ async def test_dubbing_hands_back_a_video_that_still_has_sound_on_it(ctx, sessio
     assert 5500 <= rendered.duration_ms <= 6500, rendered.duration_ms
 
 
-async def _loudness(path) -> float:
+async def test_a_dub_keeps_the_upload_s_voiceless_sound_in_place_of_its_own(ctx, session, tmp_path):
+    """With the original kept "background", the export's sound under and between the lines is
+    the upload's sound with its voices taken out (`speaking.keep_background`), not the upload's
+    own. Here that copy is silent and the upload a tone, so between the lines — where the
+    upload's own sound plays on any other setting — the export must be silent."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import BACKGROUND, AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    source = tmp_path / "spoken.mp4"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=6"),
+        *("-f", "lavfi", "-i", "sine=frequency=440:duration=6"),
+        *("-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(source)),
+    )
+    voiceless = tmp_path / "background.m4a"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"),
+        *("-t", "6", "-c:a", "aac", str(voiceless)),
+    )
+    upload = await ctx.assets.put_path(
+        source, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
+    )
+    kept = await ctx.assets.put_path(
+        voiceless, kind=AssetKind.AUDIO, mime="audio/mp4", duration_ms=6000
+    )
+    upload.provenance = {**(upload.provenance or {}), BACKGROUND: str(kept.id)}
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id,
+        title="Dubbed",
+        recipe="dub",
+        language="my",
+        source_language="ja",
+        caption_languages=["my"],
+        source_asset_id=upload.id,
+        dub_audio={"original": "background"},
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Dubbed"})
+    session.add(plan)
+    await session.flush()
+    for i, (at, ms) in enumerate([(500, 1500), (3000, 1200)]):
+        session.add(
+            Scene(
+                plan_id=plan.id,
+                index=i,
+                prompt="",
+                script_line=f"Line {i}.",
+                caption=f"Line {i}",
+                translations={"my": f"မြန်မာ {i}"},
+                duration_ms=ms,
+                source_start_ms=at,
+                tier=Tier.STOCK.value,
+                state=SceneState.DRAFT.value,
+                ref_asset_ids=[],
+            )
+        )
+    await session.flush()
+
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
+    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
+    out = await stages.compose(
+        ctx, {"plan_id": str(plan.id), "aspect": "9:16", "dub_audio": project.dub_audio}
+    )
+
+    video = tmp_path / out["storage_key"]
+    assert 5500 <= (await ffmpeg.probe(video)).duration_ms <= 6500, "the whole video, still"
+    #: Between the lines, and after the last: the upload's tone would be heard here.
+    assert await _loudness(video, start_s=2.2, length_s=0.6) < -60
+    assert await _loudness(video, start_s=4.6, length_s=1.0) < -60
+
+
+async def test_a_dub_left_as_it_is_plays_the_original_under_the_voice_too(
+    ctx, session, tmp_path, monkeypatch
+):
+    """ "Kept as it is" — the default — does nothing to the original: under a line it is still
+    heard, where "Muted under the voice" silences it. The upload is a tone and the voice is
+    silence, so the line's stretch is louder kept than muted by the tone's whole level."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+    from lumina.execution import speak
+
+    async def silent(text, *, language, voice):
+        return b"\x00\x00" * speak.RATE * 2
+
+    monkeypatch.setattr(speak, "say", silent)
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+
+    source = tmp_path / "spoken.mp4"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=6"),
+        *("-f", "lavfi", "-i", "sine=frequency=440:duration=6"),
+        *("-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(source)),
+    )
+    upload = await ctx.assets.put_path(
+        source, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
+    )
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id,
+        title="Dubbed",
+        recipe="dub",
+        language="my",
+        source_language="ja",
+        caption_languages=["my"],
+        source_asset_id=upload.id,
+        voice_id="Kore",
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Dubbed"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Line.",
+            caption="Line",
+            translations={"my": "မြန်မာ"},
+            duration_ms=3000,
+            source_start_ms=1000,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
+    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
+
+    heard = {}
+    for original in ("kept", "under"):
+        out = await stages.compose(
+            ctx,
+            {
+                "plan_id": str(plan.id),
+                "aspect": "9:16",
+                "dub_audio": {"original": original, "fade": False},
+            },
+        )
+        heard[original] = await _loudness(tmp_path / out["storage_key"], start_s=1.5, length_s=1.0)
+    assert heard["kept"] > heard["under"] + 6, heard
+
+
+async def _band(path, hz: int, start_s: float, length_s: float) -> float:
+    """Mean volume in dB of one pitch in a stretch of a file: the drama's tone and the
+    voice-over's told apart in one mix."""
+    proc = await asyncio.create_subprocess_exec(
+        *("ffmpeg", "-v", "info", "-ss", f"{start_s:.3f}", "-t", f"{length_s:.3f}"),
+        *("-i", str(path), "-af", f"bandpass=f={hz}:width_type=q:w=8,volumedetect"),
+        *("-f", "null", "-"),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    for line in err.decode("utf-8", "replace").splitlines():
+        if "mean_volume:" in line:
+            return float(line.split("mean_volume:")[1].split("dB")[0])
+    raise AssertionError(err.decode("utf-8", "replace")[-400:])
+
+
+@pytest.mark.parametrize("lane", ["subtitle_only", "dub"])
+@pytest.mark.parametrize("edited", [False, True], ids=["whole", "cut"])
+async def test_a_voice_over_is_heard_with_the_drama_turned_down_under_it(
+    ctx, session, tmp_path, edited, lane
+):
+    """The creator's own voice, recorded or uploaded, at a moment of a subtitled video: heard
+    there, with the video's sound turned down to `under_voiceover` under it — not silenced,
+    not left at full — and back to its level after. The drama is a 440Hz tone and the voice
+    an 880Hz one, so each is measured on its own. The same on a cut video, whose sound is
+    joined from pieces before the voice goes over it, and on a dub, whose voice is in each
+    piece's sound before the creator's goes over the whole."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    source = tmp_path / "drama.mp4"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=6"),
+        *("-f", "lavfi", "-i", "sine=frequency=440:duration=6"),
+        *("-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(source)),
+    )
+    voice = tmp_path / "me.m4a"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "sine=frequency=880:duration=1.5"),
+        *("-c:a", "aac", str(voice)),
+    )
+    upload = await ctx.assets.put_path(
+        source, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
+    )
+    said = await ctx.assets.put_path(
+        voice, kind=AssetKind.AUDIO, mime="audio/mp4", duration_ms=1500
+    )
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    mix = {
+        "voiceovers": [{"id": "v1", "asset_id": str(said.id), "at_ms": 1000, "volume": 1.0}],
+        "under_voiceover": 0.2,
+    }
+    dubbed = lane == "dub"
+    project = Project(
+        channel_id=channel.id,
+        title="S",
+        recipe=lane,
+        language="my" if dubbed else "en",
+        source_language="en",
+        source_asset_id=upload.id,
+        dub_audio=mix,
+        voice_id="Kore" if dubbed else None,
+    )
+    if edited:
+        #: Two pieces of the upload, the cut between them: the sound is joined from pieces.
+        project.sequence = {
+            "clips": [
+                {"id": "a", "asset_id": str(upload.id), "in_ms": 0, "out_ms": 3000},
+                {"id": "b", "asset_id": str(upload.id), "in_ms": 3200, "out_ms": 6000},
+            ]
+        }
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "S"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Line.",
+            caption="Line",
+            translations={"my": "မြန်မာ"},
+            #: Past where anything is measured: a dub's line is its own sound, not the drama's.
+            duration_ms=900,
+            source_start_ms=5000,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+    if dubbed:
+        await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
+        await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
+
+    out = await stages.compose(
+        ctx, {"plan_id": str(plan.id), "aspect": "9:16", "dub_audio": project.dub_audio}
+    )
+    video = tmp_path / out["storage_key"]
+    drama_under = await _band(video, 440, 1.3, 0.9)
+    drama_after = await _band(video, 440, 3.6, 1.0)
+    voice_in = await _band(video, 880, 1.3, 0.9)
+    #: Not a fixed floor: the drama's own tone leaks into the voice's band at about -43dB.
+    voice_out = await _band(video, 880, 3.6, 1.0)
+    assert voice_in > -30, "the voice-over is not heard"
+    assert voice_in - voice_out > 20, ("heard where it is not", voice_in, voice_out)
+    #: 20% is 14dB down: turned down under the voice, plainly not silenced.
+    assert 9 < drama_after - drama_under < 20, (drama_under, drama_after)
+
+
+async def _frozen(path) -> list[tuple[float, float]]:
+    """Where a video's picture stands still, start and end in seconds (`freezedetect`)."""
+    proc = await asyncio.create_subprocess_exec(
+        *("ffmpeg", "-v", "info", "-i", str(path)),
+        *("-vf", "freezedetect=n=0.001:d=0.5,metadata=print", "-an", "-f", "null", "-"),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    text = err.decode("utf-8", "replace")
+    starts = [float(x) for x in re.findall(r"freeze_start=([0-9.]+)", text)]
+    ends = [float(x) for x in re.findall(r"freeze_end=([0-9.]+)", text)]
+    return list(zip(starts, ends, strict=False))
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["server", "browser-sound"])
+async def test_a_voice_over_that_freezes_holds_the_picture_while_it_plays(
+    ctx, session, tmp_path, browser
+):
+    """A voice-over set to freeze: the video stops on its moment for exactly as long as the
+    voice runs, the voice is the sound there, and the drama goes on after — the export that
+    much longer. For a browser's export, the sound alone carries the hold, and the plan says
+    where it is so the picture can stop there too."""
+    from lumina.db.models import Asset, Channel, Plan, Project, Render, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    source = tmp_path / "drama.mp4"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=6"),
+        *("-f", "lavfi", "-i", "sine=frequency=440:duration=6"),
+        *("-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(source)),
+    )
+    voice = tmp_path / "me.m4a"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "sine=frequency=880:duration=2"), *("-c:a", "aac", str(voice))
+    )
+    upload = await ctx.assets.put_path(
+        source, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
+    )
+    said = await ctx.assets.put_path(voice, kind=AssetKind.AUDIO, mime="audio/mp4")
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    mix = {
+        "voiceovers": [
+            {"id": "v", "asset_id": str(said.id), "at_ms": 2000, "volume": 1.0, "freeze": True}
+        ]
+    }
+    project = Project(
+        channel_id=channel.id,
+        title="S",
+        recipe="subtitle_only",
+        language="en",
+        source_asset_id=upload.id,
+        dub_audio=mix,
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "S"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Line.",
+            caption="Line",
+            duration_ms=1000,
+            source_start_ms=4000,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+    payload = {"plan_id": str(plan.id), "aspect": "9:16", "dub_audio": mix}
+    if browser:
+        render = Render(project_id=project.id, plan_id=plan.id, aspect="9:16", target="browser")
+        session.add(render)
+        await session.flush()
+        payload |= {"target": "browser", "render_id": str(render.id)}
+
+    out = await stages.compose(ctx, payload)
+
+    if browser:
+        assert 7900 <= out["duration_ms"] <= 8100, out
+        #: Written in the job's session, as the worker commits it after the stage.
+        await session.flush()
+        await session.refresh(render)
+        assert render.plan["holds"] == [{"at_ms": 2000, "ms": pytest.approx(2000, abs=60)}]
+        sound_row = await session.get(Asset, uuid.UUID(render.plan["sound_asset_id"]))
+        heard = tmp_path / sound_row.storage_key
+    else:
+        heard = tmp_path / out["storage_key"]
+        assert 7900 <= (await ffmpeg.probe(heard)).duration_ms <= 8150
+        stills = await _frozen(heard)
+        assert any(abs(a - 2.0) < 0.15 and abs(b - 4.0) < 0.15 for a, b in stills), stills
+    assert await _band(heard, 880, 2.3, 1.4) > -30, "the voice is not heard in the hold"
+    held = await _band(heard, 440, 2.3, 1.4)
+    after = await _band(heard, 440, 4.4, 1.0)
+    assert held < -40, "the drama goes on under the frozen picture"
+    assert after - held > 15, ("the drama does not carry on after the hold", held, after)
+
+
+async def _loudness(path, start_s: float | None = None, length_s: float | None = None) -> float:
     """Mean volume in dB. Digital silence measures around -91; a 440Hz tone, around -3.
 
     Measured rather than inferred from the stream listing because the failure this guards
     against produces a perfectly valid AAC track — of nothing.
     """
+    stretch = (
+        ["-ss", f"{start_s:.3f}", "-t", f"{length_s:.3f}"]
+        if start_s is not None and length_s is not None
+        else []
+    )
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-v",
         "info",
+        *stretch,
         "-i",
         str(path),
         "-af",
@@ -688,7 +1085,8 @@ async def test_a_dub_places_every_line_at_its_own_timestamp():
         speak.Cue("two", 5_000, 1000),
         speak.Cue("three", 9_000, 1000),
     ]
-    wav = await speak.place(cues, [b"\x00\x40" * speak.RATE] * 3, total_ms=11_000)
+    wav, spans = await speak.place(cues, [b"\x00\x40" * speak.RATE] * 3, total_ms=11_000)
+    assert spans == [(0, 1000), (5000, 6000), (9000, 10000)]
 
     pcm = wav[44:]
     assert len(pcm) == speak.RATE * speak.WIDTH * 11, "the track is not as long as the video"
@@ -704,17 +1102,21 @@ async def test_a_dub_places_every_line_at_its_own_timestamp():
     assert not loud_at(7_000), "a line drifted into the gap before it"
 
 
-async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun():
-    """A line that runs over the next one is the same desync by a different route.
+async def test_a_line_too_long_for_its_window_is_sped_up_where_lines_fill_windows():
+    """Where a recipe fits every line to its window (`fills_windows`), a long one is sped up.
 
     Only ever faster, and only so far: past 1.5x a voice stops sounding hurried and starts
     sounding comic, at which point the overrun is the lesser problem. So this checks both —
-    that a long line is compressed, and that it is not compressed past recognition.
+    that a long line is compressed, and that it is not compressed past recognition. A dub
+    keeps one pace instead (`tests/execution/test_dub_fit.py`).
     """
     from lumina.execution import speak
 
-    wav = await speak.place(
-        [speak.Cue("a long line", 0, 2_000)], [b"\x00\x40" * (speak.RATE * 4)], total_ms=4_000
+    wav, _spans = await speak.place(
+        [speak.Cue("a long line", 0, 2_000)],
+        [b"\x00\x40" * (speak.RATE * 4)],
+        total_ms=4_000,
+        fill=True,
     )
     pcm = wav[44:]
 
@@ -830,19 +1232,36 @@ async def test_a_real_dub_comes_back_speaking_the_target_language(ctx, session, 
     assert 7_500 <= probe.duration_ms <= 8_500, probe.duration_ms
 
 
+async def test_a_dub_line_that_will_not_fit_moves_the_next_one_rather_than_overlap_it():
+    """Every line said whole, one after another with a breath between, never two at once —
+    and the pause after them takes the delay up."""
+    from lumina.execution import speak
+
+    cues = [speak.Cue(f"line {i}", at, 1_800) for i, at in enumerate((0, 2_000, 8_000))]
+    clip = b"\x00\x40" * (speak.RATE * 12 // 5)  # 2.4 s
+    _wav, spans = await speak.place(cues, [clip] * 3, total_ms=20_000)
+    assert [end - start for start, end in spans] == [2400, 2400, 2400], "none cut"
+    assert spans[1][0] - spans[0][1] == speak.GAP_MS, "a breath between, no overlap"
+    assert spans[2][0] == 8_000, "back on its moment after the pause"
+
+
 async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_one():
     """Two voices talking over each other, and a click where the first was cut off.
 
     Speeding a clip up is capped, so a line can still come back longer than the space before
     the next one. Writing it anyway ran it into the next line's slot, where the next clip
     overwrote it part way through — the first line stopped mid-word with a step to silence,
-    which is heard as a click. It is bounded to its own room and faded out instead.
+    which is heard as a click. Where lines are fitted to their windows (`fills_windows`), it
+    is bounded to its own room and faded out instead. A dub moves the next line instead —
+    `test_a_dub_line_that_will_not_fit_moves_the_next_one_rather_than_overlap_it`.
     """
     from lumina.execution import speak
 
     #: Four seconds of tone per line, into windows two seconds apart. Every line overruns.
     cues = [speak.Cue(f"line {i}", i * 2_000, 1_800) for i in range(4)]
-    wav = await speak.place(cues, [b"\x00\x40" * (speak.RATE * 4)] * 4, total_ms=10_000)
+    wav, _spans = await speak.place(
+        cues, [b"\x00\x40" * (speak.RATE * 4)] * 4, total_ms=10_000, fill=True
+    )
     pcm = wav[44:]
 
     def sample_at(ms: int) -> int:

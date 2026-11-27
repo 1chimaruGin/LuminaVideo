@@ -18,6 +18,11 @@ class AssetKind(StrEnum):
     DATA = "data"
 
 
+#: The provenance key on an upload naming its sound with the voices taken out — an audio
+#: asset, made once for a dub to keep under its voice (`stages.speaking.keep_background`).
+BACKGROUND = "background"
+
+
 #: Extension per kind, used to build the storage key.
 _EXT: dict[AssetKind, str] = {
     AssetKind.IMAGE: "png",

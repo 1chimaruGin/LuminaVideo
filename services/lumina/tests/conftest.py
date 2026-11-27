@@ -57,6 +57,8 @@ _NEUTRALISED = {
     "punctuation_model_dir": "",
     "silero_vad_model": "",
     "qwen3_asr_model_dir": "",
+    #: Set, every dub's voice in the suite would take its upload's voices out for real.
+    "spleeter_model_dir": "",
     "env": "development",
     #: Paused in production by default; the suite still tests Generate, on the fake provider.
     "generate_enabled": True,

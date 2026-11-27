@@ -9,7 +9,17 @@
  */
 import type { BlurOut, ExportPlanOut, MarkOut, PlanStickerOut } from '@lumina/client'
 
-import { framed, type Framing } from '../app/screens/captions/model'
+import {
+  backdropOf,
+  backgroundPicture,
+  bandsPx,
+  cardPx,
+  FITTED,
+  framed,
+  type Framing,
+  panelFill,
+  panelShows,
+} from '../app/screens/captions/model'
 
 export type Plan = ExportPlanOut
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -19,24 +29,113 @@ const even = (n: number) => Math.max(2, Math.ceil(n / 2) * 2)
 
 /** The picture's rectangle in the frame, in pixels — `ffmpeg.place`. */
 export function pictureRect(plan: Plan, sourceW: number, sourceH: number): Rect {
-  const f = plan.framing
-  //: The server's string, as the editor's kinds: only where it sits and how far zoomed are read.
-  const p = framed(sourceW / sourceH, plan.width / plan.height, {
-    ...f,
-    background: f.background as Framing['background'],
-    flip: f.flip === true,
-  })
+  const f = framingOf(plan)
+  //: Framed in the middle band with three panels, the whole frame without (`Framing.bands`).
+  const { side, mid } = bandsPx(f, plan.height)
+  const p = framed(sourceW / sourceH, plan.width / mid, f)
   const w = even(p.w * plan.width)
-  const h = even(p.h * plan.height)
-  return { x: Math.trunc((plan.width - w) * f.x), y: Math.trunc((plan.height - h) * f.y), w, h }
+  const h = even(p.h * mid)
+  return { x: Math.trunc((plan.width - w) * f.x), y: side + Math.trunc((mid - h) * f.y), w, h }
 }
 
-/** The small frame the backdrop is blurred at — an eighth, even — and its blur, as
- *  `ffmpeg.place` makes them: the same picture for a sixty-fourth of the work. */
-export function backdrop(plan: Plan): { w: number; h: number; sigma: number } {
-  const w = Math.max(2, Math.round(plan.width / 8 / 2) * 2)
-  const h = Math.max(2, Math.round(plan.height / 8 / 2) * 2)
-  return { w, h, sigma: Math.max(0.3, (6 * plan.framing.blur) / 40) }
+/** The server's framing, as the editor's kinds, with what an older server left out filled in. */
+function framingOf(plan: Plan): Framing {
+  const f = plan.framing
+  return {
+    ...FITTED,
+    ...Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)),
+    background: f.background as Framing['background'],
+    flip: f.flip === true,
+    panels: f.panels === true,
+  }
+}
+
+/**
+ * The side panels with three panels, none without: each its band of the frame and where the
+ * upload is drawn to cover it — `_panels`' `scale` then `crop`, in pixels. The picture hangs
+ * past its band, so it is drawn clipped to it.
+ */
+export function sidePanels(
+  plan: Plan,
+  sourceW: number,
+  sourceH: number,
+  //: The pictures' own sizes, for a panel showing one in place of the footage.
+  pictures: Partial<Record<'top' | 'bottom', { w: number; h: number }>> = {},
+): { band: Rect; picture: Rect; image: string | null; fill: string | null }[] {
+  const f = framingOf(plan)
+  if (!f.panels) return []
+  const { side, mid } = bandsPx(f, plan.height)
+  const W = plan.width
+  const one = (which: 'top' | 'bottom', top: number) => {
+    const shows = panelShows(f, which)
+    const image = shows === 'picture' ? f[`${which}_image`] : null
+    const own = image ? pictures[which] : undefined
+    const [iw, ih] = own ? [own.w, own.h] : [sourceW, sourceH]
+    const s = Math.max(W / iw, side / ih) * f[`${which}_zoom`]
+    const w = even(iw * s)
+    const h = even(ih * s)
+    return {
+      band: { x: 0, y: top, w: W, h: side },
+      picture: {
+        x: 0 - Math.trunc((w - W) * f[`${which}_x`]),
+        y: top - Math.trunc((h - side) * f[`${which}_y`]),
+        w,
+        h,
+      },
+      image,
+      //: Nothing in it: the background's colour (`_panels`).
+      fill: shows === 'none' ? panelFill(f) : null,
+    }
+  }
+  return [one('top', 0), one('bottom', side + mid)]
+}
+
+/** Every upload the framing draws: the side panels' pictures and the background's. */
+export function framePictures(plan: Plan): string[] {
+  const behind = backgroundPicture(framingOf(plan))
+  return [...new Set([...panelPictures(plan), ...(behind ? [behind] : [])])]
+}
+
+/** The background picture, as its asset's id, when that is the background. */
+export const behindPicture = (plan: Plan): string | null => backgroundPicture(framingOf(plan))
+
+/** The pictures put in the side panels, by their asset's id — none without panels. */
+export function panelPictures(plan: Plan): string[] {
+  const f = framingOf(plan)
+  if (!f.panels) return []
+  return (['top', 'bottom'] as const)
+    .filter((which) => panelShows(f, which) === 'picture')
+    .map((which) => f[`${which}_image`])
+    .filter((id): id is string => Boolean(id))
+}
+
+/** The middle band, where the picture and its backdrop are: the whole frame without panels. */
+export function middleBand(plan: Plan): Rect {
+  const { side, mid } = bandsPx(framingOf(plan), plan.height)
+  return { x: 0, y: side, w: plan.width, h: mid }
+}
+
+/** The picture as a card in this export: its glow's blur and its border's thickness, in pixels
+ *  of the frame, as `Framing.glow_px` and `border_px` make them — 0 for none. */
+export function card(plan: Plan): { glow: number; border: number; color: string } {
+  const f = plan.framing
+  return { ...cardPx(f, plan.width, plan.height), color: f.border_color ?? '#ffffff' }
+}
+
+/** The frame the backdrop is made at — an eighth, even, or the whole frame where it is blurred
+ *  little enough to be sharp (`backdropOf`) — its blur, and how much it is darkened, as
+ *  `ffmpeg.place` makes them. `filter` is the canvas filter that draws it. */
+export function backdrop(plan: Plan): { w: number; h: number; sigma: number; filter: string } {
+  const { shrink, sigma } = backdropOf(plan.framing.blur)
+  //: Of the middle band, which `place` frames as a whole frame when there are panels.
+  const band = middleBand(plan)
+  const w = Math.max(2, Math.round(band.w / shrink / 2) * 2)
+  const h = Math.max(2, Math.round(band.h / shrink / 2) * 2)
+  //: `eq=brightness` on the server is a shift; a filter can only scale, and this is the
+  //: nearest a canvas comes to it.
+  const dim = Math.max(0, 1 - (plan.framing.dim ?? 12) / 100)
+  const filter = `${sigma > 0 ? `blur(${sigma}px) ` : ''}brightness(${dim.toFixed(3)})`
+  return { w, h, sigma, filter }
 }
 
 /** The part of the source that covers the backdrop's frame, centred — `scale` then `crop`. */
@@ -62,25 +161,45 @@ export function markRect(plan: Plan, mark: MarkOut, imgW: number, imgH: number):
   return { x: plan.width - w - mark.inset, y: plan.height - h - mark.inset, w, h }
 }
 
-/** Every frame of the finished video, in order: when it is shown, and which piece and moment
- *  of its upload it shows. At the render's fixed rate, as the server's `fps` filter makes it:
- *  a 25 frames-a-second upload has some of its frames shown twice. */
-export function frameTimes(plan: Plan): { piece: number; at: number; source: number }[] {
-  const out: { piece: number; at: number; source: number }[] = []
+/** Every frame of the finished video, in order: when it is shown (`at`), the moment of the
+ *  video as laid out that it shows (`shown` — what the captions, text and stickers follow),
+ *  and which piece and moment of its upload that is. At the render's fixed rate, as the
+ *  server's `fps` filter makes it: a 25 frames-a-second upload has some of its frames shown
+ *  twice. Inside a hold (`plan.holds`) the picture and everything on it stand still on the
+ *  last frame before it, as the server's `tpad` holds it, while `at` runs on. */
+export function frameTimes(plan: Plan): { piece: number; at: number; shown: number; source: number }[] {
+  const out: { piece: number; at: number; shown: number; source: number }[] = []
   const step = 1000 / plan.fps
-  let start = 0
-  plan.pieces.forEach((p, piece) => {
-    const length = p.end_ms - p.start_ms
-    //: Not below 0: `ceil` of a hair under 0 is -0, which would stamp the first frame at -0.
-    const first = Math.max(0, Math.ceil((start - 1e-6) / step))
-    for (let n = first; n * step < start + length - 1e-6; n++) {
-      //: `n * 1000 / fps`, not `n * step`: a third of a millisecond times 60 is not 2000.
-      const at = (n * 1000) / plan.fps
-      if (at >= plan.duration_ms) break
-      out.push({ piece, at, source: p.start_ms + (at - start) })
+  const holds = [...(plan.holds ?? [])].sort((a, b) => a.at_ms - b.at_ms)
+  const starts: number[] = []
+  let laid = 0
+  for (const p of plan.pieces) {
+    starts.push(laid)
+    laid += p.end_ms - p.start_ms
+  }
+  let piece = 0
+  for (let n = 0; ; n++) {
+    //: `n * 1000 / fps`, not `n * step`: a third of a millisecond times 60 is not 2000.
+    const at = (n * 1000) / plan.fps
+    if (at >= plan.duration_ms) break
+    //: Back to the video as laid out: before a hold, less the holds already past; in one,
+    //: half a frame before its moment — the last frame the cut keeps.
+    let shown = at
+    let past = 0
+    for (const h of holds) {
+      if (at < h.at_ms + past) break
+      if (at < h.at_ms + past + h.ms) {
+        shown = h.at_ms - step / 2 + past
+        break
+      }
+      past += h.ms
     }
-    start += length
-  })
+    shown -= past
+    if (shown >= laid - 1e-6) break
+    while (piece + 1 < plan.pieces.length && shown >= starts[piece + 1]! - 1e-6) piece++
+    const p = plan.pieces[piece]!
+    out.push({ piece, at, shown: Math.max(0, shown), source: p.start_ms + Math.max(0, shown - starts[piece]!) })
+  }
   return out
 }
 

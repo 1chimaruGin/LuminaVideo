@@ -24,7 +24,10 @@ from lumina.api.schemas import (
     PictureOut,
     PlanOut,
     SceneOut,
+    Spot,
+    TextLayerIn,
 )
+from lumina.config import get_settings
 from lumina.db.models import (
     Asset,
     LibraryItem,
@@ -34,12 +37,13 @@ from lumina.db.models import (
 )
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
-from lumina.domain.assets import AssetKind
+from lumina.domain.assets import BACKGROUND, AssetKind
 from lumina.domain.plan import (
     SceneState,
 )
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
+from lumina.execution.compose import ffmpeg
 from lumina.intelligence import pricing
 from lumina.intelligence.languages import (
     detect_all,
@@ -162,6 +166,87 @@ def _cover(value: object) -> CaptionCover:
     return "off"
 
 
+#: How long before a frozen voice-over's moment its words come up. The picture holds on the
+#: frame just before that moment (`ffmpeg.with_holds`), so the words have to be on it — and
+#: on the frame the editor steps back to when it pauses there.
+FROZEN_WORDS_LEAD_MS = 120
+#: Where a voice-over's words go until the creator moves them: near the top, clear of the
+#: subtitles at the bottom.
+VOICEOVER_WORDS_Y = 0.18
+
+
+def voiceover_layers(
+    texts: dict[str, Any] | None, dub_audio: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The project's text layers, with each voice-over that shows its words having a layer of
+    its own and no other.
+
+    The words and the timing are the piece's: rewritten here on every save, so a layer always
+    says what its piece says while it is heard. A piece that freezes the picture is heard in
+    its hold, which takes no time of the video's own; its words are timed to end at its
+    moment, so they are on the frame that is held. The look and the place are the creator's:
+    kept from the layer as it was. Called after anything that changes either list — the mix,
+    the layers, a piece spoken — so the editor and both exports draw them as text layers and
+    need know nothing of voice-overs.
+    """
+    pieces = {
+        str(p.get("id")): p
+        for p in (dub_audio or {}).get("voiceovers") or []
+        if p.get("show_text")
+        and str(p.get("text") or "").strip()
+        and int(p.get("duration_ms") or 0) > 0
+    }
+
+    def timed(piece: dict[str, Any]) -> dict[str, Any]:
+        at = max(0, int(piece.get("at_ms") or 0))
+        if piece.get("freeze"):
+            #: Where the export puts the hold (`ffmpeg.holds_placed`), never at 0.
+            at = max(at, ffmpeg.HOLD_EDGE_MS)
+            start, end = max(0, at - FROZEN_WORDS_LEAD_MS), at
+        else:
+            start, end = at, at + int(piece["duration_ms"])
+        return {"text": str(piece["text"]).strip(), "start_ms": start, "end_ms": end}
+
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for layer in (texts or {}).get("layers") or []:
+        of = layer.get("voiceover")
+        if of is None:
+            out.append(layer)
+        elif str(of) in pieces and str(of) not in seen:
+            seen.add(str(of))
+            out.append({**layer, **timed(pieces[str(of)])})
+    for of, piece in pieces.items():
+        if of not in seen:
+            fresh = TextLayerIn(
+                id=f"vo-{of}"[:40],
+                style="line",
+                size=0.85,
+                voiceover=of,
+                at={shape: Spot(x=0.5, y=VOICEOVER_WORDS_Y) for shape in ffmpeg.SHAPES},
+            )
+            out.append({**fresh.model_dump(), **timed(piece)})
+    return {**(texts or {}), "layers": out}
+
+
+async def _backgrounds(
+    session: Session, project: Project | None, scenes: Sequence[Scene]
+) -> dict[str, uuid.UUID]:
+    """The project's uploads that have had their voices taken out, and that track."""
+    if project is None:
+        return {}
+    uploads = {s.source_asset_id or project.source_asset_id for s in scenes}
+    ids = [u for u in uploads if u is not None]
+    if not ids:
+        return {}
+    rows = await session.scalars(select(Asset).where(Asset.id.in_(ids)))
+    return {
+        str(row.id): uuid.UUID(str(kept))
+        for row in rows
+        if (kept := (row.provenance or {}).get(BACKGROUND))
+    }
+
+
 async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
     """Assemble the wire shape.
 
@@ -197,6 +282,11 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         await dubtrack.state(session, project, plan.scenes)
         if project is not None and spec(project.recipe).voice_editable
         else None
+    )
+    unsaid = (
+        await dubtrack.cut_lines(session, project, plan.scenes)
+        if project is not None and voice_state
+        else []
     )
     unspoken = (
         await dubtrack.unspoken_lines(session, project, plan.scenes)
@@ -243,8 +333,14 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         pace_fixed=bool(plan.content.get("pace_undo")),
         edit_shape=project.edit_shape if project else None,
         dub_audio=DubAudio.of(project.dub_audio if project else None),
+        backgrounds=await _backgrounds(session, project, plan.scenes) if voice_state else {},
+        separates=project is not None
+        and spec(project.recipe).keeps_background
+        and bool(get_settings().spleeter_model_dir),
         voice_state=voice_state,
         shifted_ms=int(((plan.content or {}).get("shift") or {}).get("by") or 0),
         voice_unspoken=unspoken.count,
         voice_unspoken_lines=unspoken.scenes,
+        voice_cut_lines=[scene for scene, _needs in unsaid],
+        voice_cut_needs=dict(unsaid),
     )

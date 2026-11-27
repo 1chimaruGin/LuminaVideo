@@ -158,7 +158,10 @@ function RowView({
   saidHidden = false,
   onWord,
   onHear,
+  unsaid = false,
 }: {
+  /** A dub's line its voice could not say to the end in its time (`voice_cut_lines`). */
+  unsaid?: boolean
   /** Whether find-and-replace has a hit in this line. */
   /** Whether the search matches this line — and whether it is the match being looked at. */
   match?: boolean | 'current'
@@ -346,6 +349,7 @@ function RowView({
         data-scene={cue.sceneId}
         data-live={live}
         data-rushed={rushed}
+        data-unsaid={unsaid || undefined}
         data-match={match === 'current' ? 'current' : match || undefined}
         ref={row}
         //: After the click has put the caret down, and once for pointer and focus together: the
@@ -376,6 +380,14 @@ function RowView({
               }
             >
               {shown < 700 ? 'cut short' : 'too fast'}
+            </span>
+          ) : null}
+          {unsaid ? (
+            <span
+              className="ed-unsaid"
+              title="The voice is cut off before it finishes this line. Shorten the words, give the line more time, or raise the speed — then generate again."
+            >
+              voice cut
             </span>
           ) : null}
           {onPicture ? (

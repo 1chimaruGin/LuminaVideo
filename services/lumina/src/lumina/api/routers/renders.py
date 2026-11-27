@@ -111,6 +111,17 @@ def _framing_state(framing: ffmpeg.Framing) -> dict[str, Any]:
     state = dataclasses.asdict(framing)
     if not framing.flip:
         del state["flip"]
+    #: Likewise the backdrop's darkness left where it always was, no card frame and no panels.
+    plain = ffmpeg.Framing()
+    keys = ("dim", "glow", "border", "border_color", "panels", "panel_size")
+    sides = ("top_x", "top_y", "top_zoom", "bottom_x", "bottom_y", "bottom_zoom")
+    pictures = (
+        *("top_image", "bottom_image", "top_none", "bottom_none", "background_image"),
+        *("top_file", "bottom_file", "background_file"),
+    )
+    for key in (*keys, *sides, *pictures):
+        if getattr(framing, key) == getattr(plain, key):
+            del state[key]
     return state
 
 

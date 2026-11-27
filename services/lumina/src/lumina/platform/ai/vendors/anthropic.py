@@ -55,7 +55,16 @@ class Claude:
     async def structured[T: BaseModel](self, ask: Ask, schema: type[T]) -> Answer[T]:
         request = self._request(ask)
         try:
-            response = await self._client().messages.parse(**request, output_format=schema)
+            if ask.stream:
+                #: Streamed, so a long answer is not held to what one HTTP response may take
+                #: (the SDK refuses a large `max_tokens` unstreamed): a translation batch big
+                #: enough to need 30,000 tokens is a minute or more of writing.
+                async with self._client().messages.stream(
+                    **request, output_format=schema
+                ) as stream:
+                    response = await stream.get_final_message()
+            else:
+                response = await self._client().messages.parse(**request, output_format=schema)
         except ValidationError:
             #: Structured output always fits the schema once it is finished, so JSON that does
             #: not parse was cut off mid-answer: 80 Burmese lines, thought about, ran past

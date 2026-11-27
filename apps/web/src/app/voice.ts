@@ -5,13 +5,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { DubMusic, PlanOut, ProjectOut } from '@lumina/client'
+import type { DubMusic, PlanOut, ProjectOut, VoiceOver, VoiceOverSayIn } from '@lumina/client'
 
 import { messageOf, shortfallOf, type Shortfall } from '../api/errors'
 import {
   failedOf,
   runningOf,
   useGenerateVoice,
+  useSayVoiceOver,
   useSetDubAudio,
   useSwitchLane,
   useUpload,
@@ -38,6 +39,16 @@ export function useVoice(
    */
   const voicing = generateVoiceMut.isPending || runningOf(phased, 'voice') !== null
   const voiceStopped = failedOf(phased, 'voice')?.error ?? null
+  //: How far it has got: which step is running, and while lines are being spoken, how many
+  //: of how many (`speaking._telling` on the server).
+  const voiceRun = runningOf(phased, 'voice')
+  const voiceProgress = voiceRun
+    ? {
+        step: voiceRun.steps.find((x) => x.state === 'now')?.stage ?? null,
+        done: voiceRun.done ?? null,
+        of: voiceRun.of ?? null,
+      }
+    : null
   const generateVoice = useCallback(() => {
     if (projectId)
       generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
@@ -88,10 +99,12 @@ export function useVoice(
     return () => clearTimeout(t)
   }, [voiceNeedsPlacing, timings, voicing, generateVoice])
 
-  //: How the dub sits over the original: kept between lines or muted, faded or switched.
+  //: How the dub sits over the original: left as it is (the default), kept between lines or
+  //: muted, faded or switched — or kept throughout with its voices taken out, where the upload
+  //: has had them taken out.
   const dubAudioMut = useSetDubAudio(projectId)
   const dubAudio = {
-    original: plan?.dub_audio?.original ?? ('under' as const),
+    original: plan?.dub_audio?.original ?? ('kept' as const),
     fade: plan?.dub_audio?.fade ?? true,
     //: How loud the original is wherever it is heard: 0 silent, 1 as recorded, 2 doubled.
     volume: plan?.dub_audio?.volume ?? 1,
@@ -99,17 +112,26 @@ export function useVoice(
     speed: plan?.dub_audio?.speed ?? 1,
     //: How loud the voice is, built into its track. Changing it re-places, for no quota.
     voice_volume: plan?.dub_audio?.voice_volume ?? 1,
+    //: Whether generating shortens lines too long to say in their time. Off: words as written.
+    fit_lines: plan?.dub_audio?.fit_lines ?? false,
     //: Background music under the voice, if any: the file and how it sits in the mix.
     music: plan?.dub_audio?.music ?? null,
+    //: The creator's own voice, in pieces at moments of the finished video (`VoiceOver`).
+    voiceovers: plan?.dub_audio?.voiceovers ?? [],
+    //: How loud the video's sound stays under them, as a share of its level.
+    under_voiceover: plan?.dub_audio?.under_voiceover ?? 0.2,
   }
   const setDubAudio = useCallback(
     (mix: {
-      original: 'under' | 'off'
+      original: 'kept' | 'under' | 'background' | 'off'
       fade: boolean
       volume: number
       speed: number
       voice_volume: number
+      fit_lines: boolean
       music: DubMusic | null
+      voiceovers: VoiceOver[]
+      under_voiceover: number
     }) => {
       if (projectId) dubAudioMut.mutate(mix)
     },
@@ -152,9 +174,60 @@ export function useVoice(
     [musicUpload, setDubAudio],
   )
 
+  /*
+   * The creator's own voice: a recording made in the editor or a file, uploaded like any
+   * other, then put on the mix at the moment asked for. The upload is waited for; the
+   * setting is optimistic.
+   */
+  const [addingVoiceOver, setAddingVoiceOver] = useState(false)
+  const voiceOverUpload = useUpload()
+  const addVoiceOver = useCallback(
+    async (file: File, atMs: number) => {
+      setAddingVoiceOver(true)
+      try {
+        const up = await voiceOverUpload.mutateAsync(file)
+        const now = dubAudioNow.current
+        setDubAudio({
+          ...now,
+          voiceovers: [
+            ...now.voiceovers,
+            {
+              id: crypto.randomUUID(),
+              asset_id: up.asset_id,
+              at_ms: Math.max(0, Math.round(atMs)),
+              volume: 1,
+              name: file.name,
+              duration_ms: up.duration_ms ?? 0,
+            },
+          ],
+        })
+      } catch (err) {
+        //: Never rejects: the panel fires and forgets, so the failure is said here.
+        toastError(err, 'That voice-over could not be added. Try again.')
+      } finally {
+        setAddingVoiceOver(false)
+      }
+    },
+    [voiceOverUpload, setDubAudio],
+  )
+
+  /*
+   * The creator's commentary, typed: spoken on the server in the voice and pace picked, then
+   * on the mix as a piece like a recording, its words on the picture. Rejects with what went
+   * wrong, for the panel that asked to say under its form.
+   */
+  const sayMut = useSayVoiceOver(projectId)
+  const sayVoiceOver = useCallback(
+    async (body: VoiceOverSayIn) => {
+      await sayMut.mutateAsync(body)
+    },
+    [sayMut],
+  )
+
   return {
     generateVoice,
     generatingVoice: voicing,
+    voiceProgress,
     voiceProblem: generateVoiceMut.error ? messageOf(generateVoiceMut.error) : voiceStopped,
     voiceShort: shortfallOf(generateVoiceMut.error) !== null,
     switchLane,
@@ -163,5 +236,9 @@ export function useVoice(
     setDubAudio,
     addMusic,
     addingMusic,
+    addVoiceOver,
+    addingVoiceOver,
+    sayVoiceOver,
+    sayingVoiceOver: sayMut.isPending,
   }
 }

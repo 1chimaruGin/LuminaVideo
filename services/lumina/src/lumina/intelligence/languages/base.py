@@ -302,6 +302,11 @@ class TTSConfig:
     #: Whether any engine here has been confirmed to speak this language. False means the
     #: picker offers nothing rather than offering voices that will read it as gibberish.
     speakable: bool = False
+    #: Characters a second a voice says this language at its natural pace, spaces left out —
+    #: measured, never guessed: what a line spoken in a dub is written to fit
+    #: (`translate.speakable`). None where nobody has measured it, and then lines are given
+    #: their time but no length.
+    cps: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -170,6 +170,10 @@ async def read_asset(
         "accept-ranges": "bytes",
         "cache-control": "public, max-age=31536000, immutable",
         "content-disposition": _disposition(asset, download),
+        #: Kept apart by who asked: a picture shown by an `<img>` comes back with no CORS
+        #: headers and was cached for a year, and the browser's export, fetching the same
+        #: picture in CORS mode, was handed that copy and refused it — "Failed to fetch".
+        "vary": "Origin",
     }
 
     span = _parse_range(range, size)

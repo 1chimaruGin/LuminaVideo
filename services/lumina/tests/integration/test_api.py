@@ -348,6 +348,7 @@ async def test_framing_is_kept_per_export_shape(client):
             "background": "black",
             "color": "#000000",
             "blur": 40.0,
+            "flip": False,
         }
     }
 

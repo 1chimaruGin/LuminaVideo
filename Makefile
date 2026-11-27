@@ -96,7 +96,7 @@ fonts: ## Fetch the caption faces every registered language pack needs
 browser: ## Fetch the Chromium that rasterizes captions (~170 MB)
 	cd $(PY) && uv run playwright install chromium
 
-paraformer: ## Fetch Paraformer-zh and its punctuation model for Chinese transcription (~320 MB)
+paraformer: ## Fetch Paraformer-zh, its punctuation model and Spleeter (dub backgrounds) (~360 MB)
 	cd $(PY) && bash scripts/fetch_paraformer.sh var/models
 
 client: ## Regenerate the typed TS API client from OpenAPI

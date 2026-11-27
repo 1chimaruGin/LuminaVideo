@@ -97,10 +97,10 @@ export function useKit(projectId: string | null) {
    * On the identity kit rather than the project because a creator's technical vocabulary is
    * stable across everything they make: re-typing it per video is not a thing anyone will do.
    */
-  const glossary = useMemo(() => {
-    const raw = channel.data?.identity?.glossary
-    return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string' && !!t) : []
-  }, [channel.data?.identity?.glossary])
+  const glossary = useMemo(
+    () => termsOf(channel.data?.identity?.glossary),
+    [channel.data?.identity?.glossary],
+  )
 
   /*
    * Names with a fixed translation, kept in the same list as objects.
@@ -111,15 +111,20 @@ export function useKit(projectId: string | null) {
    * translation into that language uses it. On the identity kit for the same reason as the
    * kept terms: that is what the next episode inherits.
    */
-  const names = useMemo((): Name[] => {
-    const raw = channel.data?.identity?.glossary
-    if (!Array.isArray(raw)) return []
-    return raw.flatMap((t) =>
-      t && typeof t === 'object' && typeof t.term === 'string' && t.as && typeof t.as === 'object'
-        ? [{ term: t.term, as: { ...t.as } as Record<string, string> }]
-        : [],
-    )
-  }, [channel.data?.identity?.glossary])
+  const names = useMemo(
+    () => namesOf(channel.data?.identity?.glossary),
+    [channel.data?.identity?.glossary],
+  )
+  /*
+   * The list as the server has it now, read again just before a save changes it. Names are
+   * added to it by translating an episode, on the server, while this editor is open: saved
+   * from the copy read when the editor opened, one spelling kept by hand wrote back that old
+   * list and erased the twelve an episode's translation had just learned (27 November).
+   */
+  const latest = useCallback(async () => {
+    const raw = (await channel.refetch()).data?.identity?.glossary ?? channel.data?.identity?.glossary
+    return { terms: termsOf(raw), named: namesOf(raw) }
+  }, [channel])
 
   const saveGlossary = useCallback(
     (terms: string[], named: Name[]) => {
@@ -164,28 +169,30 @@ export function useKit(projectId: string | null) {
     [saveTitles, titles],
   )
 
+  //: Each keeps the other half of the list as the server has it now (`latest`).
   const setGlossary = useCallback(
-    (terms: string[]) => saveGlossary(terms, names),
-    [saveGlossary, names],
+    (terms: string[]) => void latest().then(({ named }) => saveGlossary(terms, named)),
+    [saveGlossary, latest],
   )
   const setNames = useCallback(
-    (named: Name[]) => saveGlossary(glossary, named),
-    [saveGlossary, glossary],
+    (named: Name[]) => void latest().then(({ terms }) => saveGlossary(terms, named)),
+    [saveGlossary, latest],
   )
-  /** Save one spelling of one name, merged into whatever that name already has. */
+  /** Save one spelling of one name, merged into whatever that name already has — in the
+   *  list as it is now, with every name learned since the editor opened. */
   const rememberName = useCallback(
-    (term: string, language: string, spelled: string) => {
-      const key = term.trim().toLowerCase()
-      const found = names.find((n) => n.term.toLowerCase() === key)
-      setNames(
-        found
-          ? names.map((n) =>
-              n === found ? { ...n, as: { ...n.as, [language]: spelled.trim() } } : n,
-            )
-          : [...names, { term: term.trim(), as: { [language]: spelled.trim() } }],
-      )
-    },
-    [names, setNames],
+    (term: string, language: string, spelled: string) =>
+      void latest().then(({ terms, named }) => {
+        const key = term.trim().toLowerCase()
+        const found = named.find((n) => n.term.toLowerCase() === key)
+        saveGlossary(
+          terms,
+          found
+            ? named.map((n) => (n === found ? { ...n, as: { ...n.as, [language]: spelled.trim() } } : n))
+            : [...named, { term: term.trim(), as: { [language]: spelled.trim() } }],
+        )
+      }),
+    [latest, saveGlossary],
   )
 
   const captionBottom = Number(channel.data?.identity?.caption_bottom ?? 0.16)
@@ -442,4 +449,24 @@ export function useKit(projectId: string | null) {
     setCaptionBottom,
     setCaptionSpot,
   }
+}
+
+/** The terms kept untranslated, from the channel's glossary as stored. */
+export function termsOf(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string' && !!t) : []
+}
+
+/**
+ * The names with a fixed spelling, from the channel's glossary as stored — each as it is,
+ * `learned` and all: a name the translation found is marked so, and saving the list back
+ * must not make it look saved by hand.
+ */
+export function namesOf(raw: unknown): Name[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((t: unknown) => {
+    if (!t || typeof t !== 'object') return []
+    const item = t as { term?: unknown; as?: unknown }
+    if (typeof item.term !== 'string' || !item.as || typeof item.as !== 'object') return []
+    return [{ ...item, term: item.term, as: { ...(item.as as Record<string, string>) } } as Name]
+  })
 }

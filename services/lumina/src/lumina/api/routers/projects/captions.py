@@ -12,6 +12,7 @@ from lumina.api.deps import CurrentChannel, Session
 from lumina.api.routers.projects._shared import (
     _cover,
     router,
+    voiceover_layers,
 )
 from lumina.api.schemas import (
     BlursIn,
@@ -276,7 +277,10 @@ async def set_texts(
             )
         if any(aspect not in ffmpeg.SHAPES for aspect in layer.at):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown export shape")
-    project.texts = body.model_dump()
+    #: A voice-over's layer says its piece's words at its piece's time whatever was sent, and
+    #: is there while the piece shows its words: a list read before a piece was spoken must
+    #: not take its layer away. Hiding the words is the piece's (`VoiceOver.show_text`).
+    project.texts = voiceover_layers(body.model_dump(), project.dub_audio)
     await session.commit()
     return ProjectOut.model_validate(project)
 

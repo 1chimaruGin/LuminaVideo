@@ -7,7 +7,9 @@ import { useEffect, useRef, useState } from 'react'
 import { assetUrl, fetchDubPreview } from '../../../api/client'
 import { messageOf } from '../../../api/errors'
 import { useMediaLinkState } from '../../../api/media'
-import type { DubMusic } from '@lumina/client'
+import type { DubMusic, VoiceOver } from '@lumina/client'
+
+import { voiceOverWindows } from './model'
 
 type DubTrack = {
   /** Loading the first time, or after the voice changed. */
@@ -60,10 +62,36 @@ function applyLevel(g: Level) {
 }
 
 /**
- * Duck the original under the dub: through the gain when there is a graph — an element's
- * `volume` is not reliably applied once its sound is routed into one — else the element.
+ * The creator's level for an element with no graph — no Web Audio, or one that would not
+ * connect — so ducking it keeps that level instead of putting the element back to full.
  */
-function duckOriginal(el: HTMLMediaElement, duck: number) {
+const PLAIN_LEVELS = new WeakMap<HTMLMediaElement, number>()
+
+/**
+ * Duck the original under the dub: through the gain when there is a graph — an element's
+ * `volume` is not reliably applied once its sound is routed into one — else the element,
+ * at the creator's level times the duck. Setting the element to the duck alone threw the
+ * level away every frame: a dub kept as it is played its original at 100% in the editor
+ * while the export had it at the 10% set (24 November).
+ */
+function duckOriginal(el: HTMLMediaElement, duck: number, by: Ducker = 'dub') {
+  const all = DUCKS.get(el) ?? new Map<Ducker, number>()
+  all.set(by, duck)
+  DUCKS.set(el, all)
+  applyDucks(el)
+}
+
+/**
+ * What turns a sound down, each on its own: the dub's lines (`useDubTrack`) and the creator's
+ * voice-overs (`useVoiceOvers`). On a dub both duck the same video, every frame; one setting
+ * would let each undo the other, so each keeps its own and the element plays at their product.
+ */
+type Ducker = 'dub' | 'voiceover'
+const DUCKS = new WeakMap<HTMLMediaElement, Map<Ducker, number>>()
+
+function applyDucks(el: HTMLMediaElement) {
+  let duck = 1
+  for (const d of DUCKS.get(el)?.values() ?? []) duck *= d
   const g = LEVELS.get(el)
   if (g) {
     g.duck = duck
@@ -71,8 +99,9 @@ function duckOriginal(el: HTMLMediaElement, duck: number) {
     el.volume = 1
     el.muted = false
   } else {
-    el.muted = duck === 0
-    el.volume = duck
+    const gain = Math.min(1, (PLAIN_LEVELS.get(el) ?? 1) * duck)
+    el.muted = gain === 0
+    el.volume = gain
   }
 }
 
@@ -101,10 +130,15 @@ export function useOriginalLevel(
 ) {
   useEffect(() => {
     const el = video.current
-    if (!el || (!LEVELS.has(el) && level === 1)) return
+    if (!el) return
+    PLAIN_LEVELS.set(el, level)
+    if (!LEVELS.has(el) && level === 1) {
+      el.volume = 1
+      return
+    }
     const graph = levelGraph(el)
     if (!graph) {
-      //: No Web Audio: as close as the element itself can get.
+      //: No Web Audio: as close as the element itself can get — and kept by the ducking.
       el.volume = Math.min(1, level)
       return
     }
@@ -233,6 +267,140 @@ export function useMusicTrack(
 }
 
 /**
+ * The creator's own voice-overs in the preview, as the export mixes them: each heard from its
+ * moment of the finished video, at its level, and the video's sound turned down to `floor` of
+ * its level under them with the export's 100ms ramps (`ffmpeg.dub_under`'s `floor`).
+ *
+ * One element, pointed at whichever piece is under the playhead, on the edit's clock like the
+ * music. On a dub the dub's voice and any kept sound are in the video's sound in the export,
+ * so they go down with it here (`also`); each element's dub ducking is kept beside this one.
+ *
+ * A piece that freezes the picture (`freeze`) is a hold, as the export makes it
+ * (`ffmpeg.with_holds`): when playback reaches its moment the video stops there, the piece is
+ * heard from its start, and the video carries on when it ends. Pressing play or moving the
+ * playhead during it ends it there.
+ */
+/** How far before a frozen piece's moment the preview stops: inside the export's held frame,
+ *  and inside its words' window (`FROZEN_WORDS_LEAD_MS`, 120). */
+const HOLD_BACK_MS = 60
+/** How far the playhead may be from a hold's moment and still be in it; past this, it was
+ *  moved by hand. Wider than the 500ms late a hold can be noticed plus the step back. */
+const HOLD_SLACK_MS = 700
+
+export function useVoiceOvers(
+  player: React.RefObject<HTMLAudioElement | null>,
+  video: React.RefObject<HTMLVideoElement | null>,
+  {
+    pieces,
+    clock,
+    floor,
+    total,
+    on,
+    also = [],
+  }: {
+    pieces: readonly VoiceOver[]
+    clock: React.RefObject<{ now: () => number; playing: () => boolean }>
+    floor: number
+    total: number
+    on: boolean
+    /** Other sounds of the video turned down with it: a dub's voice, its kept sound. */
+    also?: readonly React.RefObject<HTMLMediaElement | null>[]
+  },
+) {
+  const settings = useRef({ pieces, floor, total, also })
+  settings.current = { pieces, floor, total, also }
+  const any = on && pieces.length > 0
+  useEffect(() => {
+    const audio = player.current
+    if (!audio || !any) return
+    audio.crossOrigin = 'use-credentials'
+    //: The video's sound at `level` of itself: the picture's own, and every other part of it.
+    const duck = (level: number) => {
+      const el = video.current
+      if (el) duckOriginal(el, level, 'voiceover')
+      for (const other of settings.current.also) {
+        if (other.current) duckOriginal(other.current, level, 'voiceover')
+      }
+    }
+    //: The piece a hold is playing, and where the video stopped for it.
+    let holding: { at: number } | null = null
+    //: The piece last held, not held again as the video plays on from just before it.
+    let held: VoiceOver | null = null
+    //: Where the playhead was a frame ago, to see a frozen piece's moment go past.
+    let before: number | null = null
+    const point = (piece: VoiceOver) => {
+      //: By the asset, not the address: `src` reads back resolved, so it never matches.
+      if (audio.dataset.asset !== piece.asset_id) {
+        audio.dataset.asset = piece.asset_id
+        audio.src = assetUrl(piece.asset_id)
+      }
+      //: Past 100% only in the export: an element tops out there.
+      audio.volume = Math.min(1, Math.max(0, piece.volume ?? 1))
+    }
+    let frame = 0
+    const tick = () => {
+      frame = requestAnimationFrame(tick)
+      const { pieces: all, floor: under, total: end } = settings.current
+      const at = clock.current.now()
+      const el = video.current
+      if (holding) {
+        //: Played or moved by hand: the hold is over, where the creator took it.
+        const taken = (el && !el.paused) || Math.abs(at - holding.at) > HOLD_SLACK_MS
+        if (taken || audio.ended) {
+          if (!taken && el) void el.play().catch(() => {})
+          if (!audio.paused) audio.pause()
+          holding = null
+          before = at
+        }
+        return
+      }
+      const playing = clock.current.playing()
+      if (held && Math.abs(at - held.at_ms) > HOLD_SLACK_MS) held = null
+      const frozen = playing && before !== null
+        ? all.find(
+            (p) => p.freeze && p !== held && before! < p.at_ms && p.at_ms <= at && at - p.at_ms < 500,
+          )
+        : undefined
+      before = at
+      if (frozen && el) {
+        el.pause()
+        //: Back to just before its moment: the frame the export holds, which its words are on
+        //: (`voiceover_layers` ends them there).
+        el.currentTime = Math.max(0, el.currentTime - (at - frozen.at_ms + HOLD_BACK_MS) / 1000)
+        duck(1)
+        point(frozen)
+        audio.currentTime = 0
+        void audio.play().catch(() => {})
+        holding = { at: frozen.at_ms }
+        held = frozen
+        return
+      }
+      //: The video's sound under every piece that plays over it, faded in and out around it.
+      const clear = voiceOverWindows(all, end).reduce(
+        (g, [a, b]) => g * Math.min(1, Math.max(0, (a - at) / DUB_FADE_MS, (at - b) / DUB_FADE_MS)),
+        1,
+      )
+      duck(under + (1 - under) * clear)
+      const now = all.find((p) => !p.freeze && p.at_ms <= at && at < p.at_ms + (p.duration_ms ?? 0))
+      if (!now || !playing) {
+        if (!audio.paused) audio.pause()
+        return
+      }
+      point(now)
+      const target = (at - now.at_ms) / 1000
+      if (Math.abs(audio.currentTime - target) > 0.25) audio.currentTime = target
+      if (audio.paused) void audio.play().catch(() => {})
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      audio.pause()
+      duck(1)
+    }
+  }, [player, video, clock, any])
+}
+
+/**
  * Where the music plays in a video `total` long, as the export places it (`ffmpeg.MusicBed`):
  * from `start` to `end` of the video, the file from `inMs`. `most` is as far as it can run —
  * the video's end looped, the file's end once.
@@ -261,10 +429,22 @@ export function useDubTrack(
     recorded = null,
     spoken = null,
     fadeMs = DUB_FADE_MS,
+    under = null,
+    underEl = null,
+    underLevel = 1,
   }: {
     on: boolean
     projectId: string | null
     voice: string | null
+    /**
+     * The playing upload's sound with its voices taken out, when the dub keeps that under
+     * the voice: played in `underEl`, chased to the picture as the speech is, while the
+     * video's own sound is muted throughout (`spoken` null). As the export mixes it.
+     */
+    under?: string | null
+    underEl?: React.RefObject<HTMLAudioElement | null> | null
+    /** The original's level, 0 to 2; an element tops out at 1. */
+    underLevel?: number
     /** Which upload is playing — each has its own track, in its own time. */
     upload?: string | null
     /**
@@ -302,14 +482,25 @@ export function useDubTrack(
   const fadeNow = useRef(fadeMs)
   fadeNow.current = fadeMs
 
+  //: The kept sound's level follows the slider without reloading it — kept by the ducking
+  //: under a voice-over, which turns it down from there.
+  useEffect(() => {
+    const bed = underEl?.current
+    if (!bed) return
+    PLAIN_LEVELS.set(bed, Math.min(1, Math.max(0, underLevel)))
+    applyDucks(bed)
+  }, [underEl, underLevel, under])
+
   useEffect(() => {
     const el = video.current
+    const bed = under ? (underEl?.current ?? null) : null
 
     if (!on || !projectId || (!voice && !recorded)) {
       //: Give the original audio back on the way out. A screen that leaves the video muted
       //: after the toggle is off looks like it broke the video.
       if (el) duckOriginal(el, 1)
       audio.current?.pause()
+      underEl?.current?.pause()
       setProblem(null)
       setReady(false)
       return
@@ -317,6 +508,17 @@ export function useDubTrack(
 
     const track = audio.current
     if (!track) return
+    //: Every element that follows the picture: the speech, and the kept sound under it.
+    const followers = bed ? [track, bed] : [track]
+    if (bed && under) {
+      //: By the asset, not the address: `src` reads back resolved, so it never matches.
+      if (bed.dataset.asset !== under) {
+        bed.dataset.asset = under
+        bed.src = assetUrl(under)
+      }
+      if (el) bed.currentTime = el.currentTime
+      if (el && !el.paused) void bed.play().catch(() => {})
+    }
 
     let dropped = false
     let objectUrl: string | null = null
@@ -399,17 +601,24 @@ export function useDubTrack(
         asking.abort()
         cancelAnimationFrame(frame)
         track.pause()
+        bed?.pause()
         if (objectUrl) URL.revokeObjectURL(objectUrl)
       }
     }
 
     const play = () => {
-      track.currentTime = el.currentTime
-      void track.play().catch(() => {})
+      for (const f of followers) {
+        //: The speech has no source until it has loaded; it joins from `load` above.
+        if (!f.src) continue
+        f.currentTime = el.currentTime
+        void f.play().catch(() => {})
+      }
     }
-    const pause = () => track.pause()
+    const pause = () => followers.forEach((f) => f.pause())
     const chase = () => {
-      if (Math.abs(track.currentTime - el.currentTime) > 0.1) track.currentTime = el.currentTime
+      for (const f of followers) {
+        if (f.src && Math.abs(f.currentTime - el.currentTime) > 0.1) f.currentTime = el.currentTime
+      }
     }
 
     el.addEventListener('play', play)
@@ -425,10 +634,11 @@ export function useDubTrack(
       el.removeEventListener('timeupdate', chase)
       cancelAnimationFrame(frame)
       track.pause()
+      bed?.pause()
       duckOriginal(el, 1)
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [on, projectId, voice, upload, recorded, video, audio])
+  }, [on, projectId, voice, upload, recorded, video, audio, under, underEl])
 
   /*
    * Count the wait out loud.

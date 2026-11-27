@@ -9,14 +9,20 @@ import type { BlurOut, PlanStickerOut } from '@lumina/client'
 
 import {
   backdrop,
+  behindPicture,
   blurIn,
   blurOn,
   cannotMakeHere,
+  card,
   captionAt,
   coverCrop,
+  framePictures,
   frameTimes,
   markRect,
+  middleBand,
+  panelPictures,
   pictureRect,
+  sidePanels,
   stickerMoment,
   stickerOn,
   type Plan,
@@ -54,8 +60,22 @@ describe('pictureRect', () => {
 
 describe('backdrop', () => {
   it('is an eighth of the frame, even, blurred as `Framing.backdrop_sigma`', () => {
-    expect(backdrop(plan())).toEqual({ w: 136, h: 240, sigma: 6 })
-    expect(backdrop(plan({ framing: { ...plan().framing, blur: 0 } })).sigma).toBe(0.3)
+    expect(backdrop(plan())).toEqual({ w: 136, h: 240, sigma: 6, filter: 'blur(6px) brightness(0.880)' })
+  })
+
+  it('is the whole frame, sharp, below `SHARP_BELOW`, as the server makes it', () => {
+    const at = (blur: number) => backdrop(plan({ framing: { ...plan().framing, blur } }))
+    //: 0 is the footage itself, zoomed: not blurred at all.
+    expect(at(0)).toMatchObject({ w: 1080, h: 1920, sigma: 0, filter: 'brightness(0.880)' })
+    //: 10 at an eighth is sigma 1.5; at full size, eight times that — the server's 12.00.
+    expect(at(10)).toMatchObject({ w: 1080, h: 1920, sigma: 12 })
+    expect(at(15)).toMatchObject({ w: 136, h: 240 })
+  })
+
+  it('is darkened as much as chosen', () => {
+    const at = (dim: number) => backdrop(plan({ framing: { ...plan().framing, dim } })).filter
+    expect(at(0)).toBe('blur(6px) brightness(1.000)')
+    expect(at(50)).toBe('blur(6px) brightness(0.500)')
   })
 
   it('crops the middle of the upload that covers it', () => {
@@ -64,6 +84,97 @@ describe('backdrop', () => {
     expect(c.h).toBe(720)
     expect(c.w).toBeCloseTo(408, 0)
     expect(c.x).toBeCloseTo((1280 - c.w) / 2, 6)
+  })
+})
+
+describe('three panels', () => {
+  const panels = (over: Partial<Plan['framing']> = {}) =>
+    plan({ framing: { ...plan().framing, panels: true, panel_size: 25, ...over } })
+
+  it('frames the picture in the middle band, as `ffmpeg.place` does', () => {
+    //: Sides of 480 and a middle of 960: a 16:9 upload fitted is 1080x608, centred at 480+176.
+    expect(pictureRect(panels(), 1920, 1080)).toEqual({ x: 0, y: 656, w: 1080, h: 608 })
+    expect(middleBand(panels())).toEqual({ x: 0, y: 480, w: 1080, h: 960 })
+  })
+
+  it('makes the backdrop of the middle band', () => {
+    expect(backdrop(panels())).toMatchObject({ w: 136, h: 120 })
+  })
+
+  it('covers each side band, zoomed and moved as `_panels` crops it', () => {
+    const [top, bottom] = sidePanels(panels({ bottom_zoom: 2 }), 1920, 1080)
+    expect(top).toEqual({
+      band: { x: 0, y: 0, w: 1080, h: 480 },
+      picture: { x: 0, y: -64, w: 1080, h: 608 },
+      image: null,
+      fill: null,
+    })
+    expect(bottom).toEqual({
+      band: { x: 0, y: 1440, w: 1080, h: 480 },
+      picture: { x: -540, y: 1440 - 368, w: 2160, h: 1216 },
+      image: null,
+      fill: null,
+    })
+  })
+
+  it('covers a band with the picture put there, by the picture’s own shape', () => {
+    const id = '0f5c2a8e-4b1d-4c3e-9a77-1d2e3f405162'
+    const p = panels({ top_image: id })
+    //: A square picture over a 1080x480 band covers it 1080 square, its middle kept.
+    const [top, bottom] = sidePanels(p, 1920, 1080, { top: { w: 500, h: 500 } })
+    expect(top).toEqual({
+      band: { x: 0, y: 0, w: 1080, h: 480 },
+      picture: { x: 0, y: -300, w: 1080, h: 1080 },
+      image: id,
+      fill: null,
+    })
+    expect(bottom!.image).toBeNull()
+    expect(panelPictures(p)).toEqual([id])
+    expect(panelPictures(plan({ framing: { ...plan().framing, top_image: id } }))).toEqual([])
+  })
+
+  it('fills an empty panel with the background’s colour, and fetches no picture for it', () => {
+    const id = '0f5c2a8e-4b1d-4c3e-9a77-1d2e3f405162'
+    const p = panels({ top_none: true, top_image: id, background: 'color', color: '#123456' })
+    const [top, bottom] = sidePanels(p, 1920, 1080)
+    expect([top!.fill, top!.image]).toEqual(['#123456', null])
+    expect(bottom!.fill).toBeNull()
+    expect(panelPictures(p)).toEqual([])
+    expect(sidePanels(panels({ bottom_none: true }), 1920, 1080)[1]!.fill).toBe('#000000')
+  })
+
+  it('is no panels unless they are chosen', () => {
+    expect(sidePanels(plan(), 1920, 1080)).toEqual([])
+    expect(middleBand(plan())).toEqual({ x: 0, y: 0, w: 1080, h: 1920 })
+  })
+})
+
+describe('framePictures', () => {
+  const a = '0f5c2a8e-4b1d-4c3e-9a77-1d2e3f405162'
+  const b = '1a2b3c4d-4b1d-4c3e-9a77-1d2e3f405162'
+
+  it('fetches the background picture only when that is the background', () => {
+    const f = { ...plan().framing, background: 'image', background_image: a }
+    expect(framePictures(plan({ framing: f }))).toEqual([a])
+    expect(behindPicture(plan({ framing: f }))).toBe(a)
+    expect(framePictures(plan({ framing: { ...f, background: 'blur' } }))).toEqual([])
+  })
+
+  it('fetches a picture used twice once', () => {
+    const f = { ...plan().framing, background: 'image', background_image: a, panels: true, top_image: a, bottom_image: b }
+    expect(framePictures(plan({ framing: f }))).toEqual([a, b])
+  })
+})
+
+describe('card', () => {
+  it('is no card unless one is chosen', () => {
+    expect(card(plan())).toEqual({ glow: 0, border: 0, color: '#ffffff' })
+  })
+
+  it('sizes the glow and border as `Framing.glow_px` and `border_px` do', () => {
+    //: The server's answers for a 1080x1920 frame: round(1.0*0.05*1080), round(0.5*0.02*1080).
+    const f = { ...plan().framing, glow: 100, border: 50, border_color: '#ffcc00' }
+    expect(card(plan({ framing: f }))).toEqual({ glow: 54, border: 11, color: '#ffcc00' })
   })
 })
 
@@ -90,8 +201,8 @@ describe('frameTimes', () => {
     })
     const frames = frameTimes(p)
     expect(frames).toHaveLength(150)
-    expect(frames[0]).toEqual({ piece: 0, at: 0, source: 1000 })
-    expect(frames[60]).toEqual({ piece: 1, at: 2000, source: 0 })
+    expect(frames[0]).toEqual({ piece: 0, at: 0, shown: 0, source: 1000 })
+    expect(frames[60]).toEqual({ piece: 1, at: 2000, shown: 2000, source: 0 })
     expect(frames[120]!.piece).toBe(2)
     expect(frames[120]!.source).toBeCloseTo(3000, 6)
   })
@@ -99,6 +210,28 @@ describe('frameTimes', () => {
   it('stops at the video’s length', () => {
     const p = plan({ duration_ms: 1000, pieces: [{ asset_id: 'a', start_ms: 0, end_ms: 4000, blurs: [] }] })
     expect(frameTimes(p)).toHaveLength(30)
+  })
+
+  it('stands still through a hold on the frame before it, then carries on where it stopped', () => {
+    //: Four seconds laid out, held for two at 1s: six seconds in all.
+    const p = plan({
+      duration_ms: 6000,
+      pieces: [{ asset_id: 'a', start_ms: 10_000, end_ms: 14_000, blurs: [] }],
+      holds: [{ at_ms: 1000, ms: 2000 }],
+    })
+    const frames = frameTimes(p)
+    expect(frames).toHaveLength(180)
+    const held = frames.filter((f) => f.at >= 1000 && f.at < 3000)
+    expect(held).toHaveLength(60)
+    //: One picture, the last before the hold, with what was on it.
+    expect(new Set(held.map((f) => f.source)).size).toBe(1)
+    expect(held[0]!.shown).toBeLessThan(1000)
+    expect(held[0]!.shown).toBeGreaterThan(1000 - 1000 / 30)
+    //: After it, the video goes on from its moment: 3s out is 1s laid out.
+    const after = frames.find((f) => f.at === 3000)!
+    expect(after.shown).toBeCloseTo(1000, 6)
+    expect(after.source).toBeCloseTo(11_000, 6)
+    expect(frames.at(-1)!.shown).toBeLessThan(4000)
   })
 })
 

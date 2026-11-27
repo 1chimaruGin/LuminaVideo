@@ -73,6 +73,9 @@ from lumina.execution.compose.ffmpeg.frame import (
     place,
     size_for,
 )
+from lumina.execution.compose.ffmpeg.holds import EDGE_MS as HOLD_EDGE_MS
+from lumina.execution.compose.ffmpeg.holds import Hold, with_holds
+from lumina.execution.compose.ffmpeg.holds import placed as holds_placed
 from lumina.execution.compose.ffmpeg.joining import combine, even
 from lumina.execution.compose.ffmpeg.probing import (
     Probe,
@@ -104,6 +107,7 @@ __all__ = [
     "FADE_MS",
     "FPS",
     "GBLUR_PER_CSS",
+    "HOLD_EDGE_MS",
     "JOINED",
     "JOIN_MAX_PIECES",
     "MARK_FILE",
@@ -117,6 +121,7 @@ __all__ = [
     "Blur",
     "FfmpegError",
     "Framing",
+    "Hold",
     "MusicBed",
     "Piece",
     "Probe",
@@ -140,6 +145,7 @@ __all__ = [
     "fill_zoom",
     "frames",
     "held",
+    "holds_placed",
     "ken_burns",
     "keyframes",
     "music_bed",
@@ -159,4 +165,5 @@ __all__ = [
     "thumbnail",
     "video_codec",
     "watchable",
+    "with_holds",
 ]

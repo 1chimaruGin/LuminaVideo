@@ -17,7 +17,7 @@ import { useMediaLinkState } from '../../../api/media'
 import { usePeaks } from '../../peaks'
 import { type Playhead, usePlayhead } from '../../playhead'
 import { formatPosition, formatTimecode } from '../../time'
-import type { ClipIn, DubMusic, SequenceOut, StickerLayerIn, VideoOut } from '@lumina/client'
+import type { ClipIn, DubMusic, SequenceOut, StickerLayerIn, VideoOut, VoiceOver } from '@lumina/client'
 import { musicSpan } from './audio'
 import { laneRows } from './stickers'
 import { type Cue, type DraggedLine, clamp, inside, placedOf, shift, zoomOf } from './model'
@@ -1142,6 +1142,86 @@ export function MusicLane({
       </em>
       <i className="ed-edge" data-side="out" onPointerDown={(e) => grab(e, 'out')} />
     </div>
+  )
+}
+
+/**
+ * The creator's voice-overs as a timeline lane: one block per piece at its moment, dragged to
+ * move it, clicked to go to it. Their level and the rest are the Your voice panel's.
+ */
+export function VoiceOverLane({
+  pieces,
+  total,
+  onSeek,
+  onMove,
+}: {
+  pieces: readonly VoiceOver[]
+  total: number
+  onSeek: (ms: number) => void
+  onMove: (id: string, atMs: number) => void
+}) {
+  const lanes = useContext(LaneDrag)
+  const span = Math.max(total, 1)
+  //: The block while it is dragged, and after release until the saved setting comes back.
+  const [draft, setDraft] = useState<{ id: string; at: number; held: boolean } | null>(null)
+  useEffect(() => {
+    setDraft((d) => (d?.held ? null : d))
+  }, [pieces])
+  const pct = (ms: number) => (ms / span) * 100
+
+  const grab = (e: React.PointerEvent<HTMLElement>, piece: VoiceOver) => {
+    if (!lanes) return
+    const start = piece.at_ms
+    const width = Math.max(1, piece.duration_ms ?? 0)
+    let next = start
+    lanes.follow(e, {
+      start: () => setDraft({ id: piece.id, at: start, held: false }),
+      move: (by) => {
+        let s = start + by
+        const pull = lanes.snap(s, [0, span], start)
+        if (pull != null) s = pull
+        s = Math.min(Math.max(0, s), Math.max(0, span - Math.min(width, span)))
+        next = s
+        lanes.tell(s, `Starts at ${formatTimecode(s, 1)} · ${shift(s - start)}`, pull === s)
+        setDraft({ id: piece.id, at: s, held: false })
+      },
+      cancel: () => setDraft(null),
+      done: (moved, atMs) => {
+        if (!moved) {
+          setDraft(null)
+          onSeek(atMs)
+          return
+        }
+        const at = Math.round(next)
+        setDraft({ id: piece.id, at, held: true })
+        onMove(piece.id, at)
+      },
+    })
+  }
+
+  return (
+    <>
+      {pieces.map((p) => {
+        const at = draft?.id === p.id ? draft.at : p.at_ms
+        const length = Math.max(1, p.duration_ms ?? 0)
+        //: A frozen piece takes no time of the video as laid out — the video waits for it —
+        //: so it is a marker at its moment, not a bar over what follows.
+        const width = p.freeze ? Math.min(pct(span) - pct(at), 1.2) : pct(Math.min(length, span - at))
+        return (
+          <div
+            key={p.id}
+            className="ed2-music ed2-voiceover"
+            data-frozen={p.freeze || undefined}
+            data-dragging={(draft?.id === p.id && !draft.held) || undefined}
+            style={{ left: `${pct(at)}%`, width: `${width}%` }}
+            title={`Your voice at ${formatTimecode(at, 1)}${p.freeze ? ', the picture frozen while it plays' : ''} — drag to move`}
+            onPointerDown={(e) => grab(e, p)}
+          >
+            <em>{`${p.freeze ? '⏸ ' : ''}${(length / 1000).toFixed(1)}s`}</em>
+          </div>
+        )
+      })}
+    </>
   )
 }
 

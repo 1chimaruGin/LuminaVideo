@@ -39,8 +39,10 @@ import {
   useRecipes,
   useStickerCatalogue,
   useTextStyles,
+  useUpload,
   useVoices,
 } from '../../api/queries'
+import { assetUrl } from '../../api/client'
 import { Arriving } from '../../features/make/Arriving'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
 import { SHAPES, shapeOf, shapeWord } from '../data'
@@ -79,6 +81,7 @@ import { CutLine, Insert, Row } from './captions/Row'
 import {
   ClipLane,
   MusicLane,
+  VoiceOverLane,
   type MusicPlacement,
   Now,
   STEP_NAME,
@@ -87,9 +90,15 @@ import {
   Timeline,
   placementOf,
 } from './captions/Timeline'
-import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './captions/audio'
+import {
+  DUB_FADE_MS,
+  useDubTrack,
+  useMusicTrack,
+  useOriginalLevel,
+  useVoiceOvers,
+} from './captions/audio'
 import { useHistory } from './captions/history'
-import { useBackdrop, useFraming } from './captions/framing'
+import { useBackdrop, useCard, useFraming, usePanels } from './captions/framing'
 import { ExportMenu } from './captions/ExportMenu'
 import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './captions/inspector'
 import { useBlurs, useTextLayers } from './captions/layers'
@@ -100,10 +109,12 @@ import { useTranscriptCut } from './captions/transcriptCut'
 import { CleanupCard, PaceCard, WordsHead, WordsPeeks } from './captions/words'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
-import { useFillBelow, useTimelineHeight } from './captions/height'
+import { useFillBelow, useTimelineFit, useTimelineHeight } from './captions/height'
 import {
   type Cue,
   type Framing,
+  backgroundPicture,
+  bandsOf,
   burntIn,
   clipAt,
   inside,
@@ -113,7 +124,11 @@ import {
   placeIn,
   placedIn,
   placedOf,
+  lineCeiling,
+  mergeWindows,
+  PUSHED_LEAST_MS,
   rushedAt,
+  voiceOverWindows,
 } from './captions/model'
 import {
   BackgroundPanel,
@@ -125,6 +140,7 @@ import {
   TextLayers,
   languageName,
   stickerKindName,
+  type PictureSlot,
 } from './captions/panels'
 
 /** What the inspector shows — the line on screen, or one of the panels opened from it. */
@@ -427,6 +443,9 @@ export function Captions({ s }: { s: Studio }) {
    * varies about threefold across the languages Lumina renders.
    */
   const cps = langs.data?.find((l) => l.code === s.planLanguage)?.cps ?? 17
+  //: A dub's lines its voice is cut off in, marked red in the list to review and fix. One
+  //: reworded or retimed since drops off by itself (`dubtrack.cut_lines`); the rest stay.
+  const cutLines = useMemo(() => new Set(s.voiceCutLines), [s.voiceCutLines])
   const tooFast = useMemo(
     () =>
       new Set(
@@ -481,6 +500,8 @@ export function Captions({ s }: { s: Studio }) {
       setHearDub(true)
   }, [s.recipe, s.voiceState])
   const speech = useRef<HTMLAudioElement>(null)
+  //: The upload's sound with its voices taken out, under the dub — see `useDubTrack`.
+  const keptEl = useRef<HTMLAudioElement>(null)
   //: The upload the video element holds, stepping over the cuts — see `captions/playback.ts`.
   const player = useClipPlayer({
     video,
@@ -515,11 +536,20 @@ export function Captions({ s }: { s: Studio }) {
       s.scenes.find((x) => x.voAssetId && (x.sourceAssetId ?? own) === playing)?.voAssetId ?? null
     )
   }, [dubbing, narrating, clipNow?.asset_id, own, s.scenes])
+  //: The playing upload's sound with its voices taken out, when the dub keeps that under the
+  //: voice and this upload has one; otherwise its own sound is muted under each line.
+  const keptSound =
+    dubbing && s.dubAudio.original === 'background'
+      ? (s.backgrounds[clipNow?.asset_id ?? own ?? ''] ?? null)
+      : null
   //: Where the voice speaks in the upload playing now, in that upload's own time — the video
   //: element's clock. Merged where lines nearly touch, as the export merges them (250ms).
   const spokenWindows = useMemo(() => {
-    //: Muted throughout: no windows, so the hook mutes the original for the whole video.
-    if (!dubbing || s.dubAudio.original === 'off') return null
+    //: Muted throughout: no windows, so the hook mutes the original for the whole video —
+    //: also when its voiceless copy plays in its place.
+    if (!dubbing || s.dubAudio.original === 'off' || keptSound) return null
+    //: Left as it is: nothing silenced, the voice laid over the original.
+    if (s.dubAudio.original === 'kept') return []
     const playing = clipNow?.asset_id ?? own
     const spans = s.scenes
       .filter((x) => x.voAssetId && x.sourceStartMs != null && (x.sourceAssetId ?? own) === playing)
@@ -532,7 +562,7 @@ export function Captions({ s }: { s: Studio }) {
       else out.push([a, b])
     }
     return out
-  }, [dubbing, clipNow?.asset_id, own, s.scenes, s.dubAudio.original])
+  }, [dubbing, clipNow?.asset_id, own, s.scenes, s.dubAudio.original, keptSound])
   //: The video's own sound at the level set — on any lane with one: a narration has none.
   useOriginalLevel(video, narrating ? 1 : s.dubAudio.volume, playingSrc)
 
@@ -575,13 +605,35 @@ export function Captions({ s }: { s: Studio }) {
     }
     return out
   }, [voiced, cues, s.scenes])
+  //: The creator's own voice-overs (`useVoiceOvers`), on any video with footage of its own: a
+  //: subtitled one, or a dub — whose voice and kept sound go down under them with the video's,
+  //: as they do in the export. Not a narration, which is its voice from start to end.
+  const voiceOverEl = useRef<HTMLAudioElement>(null)
+  const voicesOver = !narrating
+  useVoiceOvers(voiceOverEl, video, {
+    pieces: s.dubAudio.voiceovers,
+    clock: musicClock,
+    floor: s.dubAudio.under_voiceover,
+    total: duration,
+    on: voicesOver,
+    also: [speech, keptEl],
+  })
+  //: The music dips under any voice: the dub's or narration's lines, and the creator's own.
+  const underVoice = useMemo(
+    () =>
+      mergeWindows([
+        ...voicedWindows,
+        ...(voicesOver ? voiceOverWindows(s.dubAudio.voiceovers, duration) : []),
+      ]),
+    [voicesOver, voicedWindows, s.dubAudio.voiceovers, duration],
+  )
   const musicEl = useRef<HTMLAudioElement>(null)
   const musicProblem = useMusicTrack(musicEl, {
     //: Any lane's: under a voice, or under the video's own sound.
     music: s.dubAudio.music,
     clock: musicClock,
     total: duration,
-    windows: voicedWindows,
+    windows: underVoice,
   })
   const dub = useDubTrack(video, speech, {
     spoken: spokenWindows,
@@ -594,6 +646,9 @@ export function Captions({ s }: { s: Studio }) {
     projectId: s.projectId,
     voice: s.voiceId,
     recorded: voiceTrack,
+    under: keptSound,
+    underEl: keptEl,
+    underLevel: s.dubAudio.volume,
   })
 
   /*
@@ -647,6 +702,7 @@ export function Captions({ s }: { s: Studio }) {
   //: The editor's own box: filled to the window's bottom, and what the timeline is a share of.
   const editorBox = useRef<HTMLDivElement>(null)
   useFillBelow(editorBox)
+  useTimelineFit(editorBox)
   const timeline = useTimelineHeight(editorBox)
   const framing = useFraming({
     natural,
@@ -658,10 +714,17 @@ export function Captions({ s }: { s: Studio }) {
     framable,
     viewNow,
   })
-  const { frame, moving, box, filled, controls: framingControls, grab, stage } = framing
+  const { frame, moving, box, filled, controls: framingControls, grab, grabPanel, stage } = framing
   //: The blurred backdrop, mirrored with the picture: it is a centred cover, so turning its
   //: canvas is the export's `hflip` before the backdrop is made.
   const mirrored = frame.flip ? { transform: 'scaleX(-1)' } : undefined
+  //: With three panels the picture and its backdrop are framed in the middle band.
+  const bands = bandsOf(frame)
+  const backdropStyle = {
+    ...mirrored,
+    //: `inset: 0` in the stylesheet: with a height as well, its bottom gives way.
+    ...(frame.panels ? { top: `${bands.side * 100}%`, height: `${bands.mid * 100}%` } : {}),
+  }
   /*
    * Where the caption is in this frame. On footage it is pinned to the picture, so changing
    * the shape or the framing keeps it on the same spot of it: 16:9 used to leave it where it had
@@ -689,10 +752,100 @@ export function Captions({ s }: { s: Studio }) {
     on: Boolean(box),
     frame,
     natural,
+    ratio: ratio / bands.mid,
+    source: () => (narrating ? (beat?.pictureIsClip ? plate.current : stillPicture.current) : video.current),
+    sourceKey: JSON.stringify([narrating, beat?.pictureUrl ?? null, beat?.pictureIsClip ?? false]),
+  })
+  //: The picture as a card — its glow and border, behind it, as the export draws them.
+  const card = useCard({
+    frame,
+    box,
     ratio,
     source: () => (narrating ? (beat?.pictureIsClip ? plate.current : stillPicture.current) : video.current),
     sourceKey: JSON.stringify([narrating, beat?.pictureUrl ?? null, beat?.pictureIsClip ?? false]),
   })
+  //: Three panels: the same moment above and below, laid over what of the picture hangs past
+  //: the middle band, as the export crops it there.
+  const panels = usePanels({
+    frame,
+    natural: box ? natural : null,
+    ratio,
+    source: () => (narrating ? (beat?.pictureIsClip ? plate.current : stillPicture.current) : video.current),
+    sourceKey: JSON.stringify([narrating, beat?.pictureUrl ?? null, beat?.pictureIsClip ?? false]),
+    urlOf: assetUrl,
+  })
+  /*
+   * A picture for a side panel: uploaded, then put in the panel. Through a ref to the controls
+   * as they are once it is up — the framing may have moved while the file was going up, and
+   * putting it in with the framing from the click would undo that.
+   */
+  const panelUpload = useUpload()
+  const [panelUp, setPanelUp] = useState<{
+    which: PictureSlot | null
+    problem: string | null
+    at: PictureSlot | null
+  }>({ which: null, problem: null, at: null })
+  const controlsNow = useRef(framingControls)
+  controlsNow.current = framingControls
+  const onPanelFile = (which: PictureSlot, file: File) => {
+    setPanelUp({ which, problem: null, at: null })
+    panelUpload.mutateAsync(file).then(
+      (up) => {
+        if (which === 'background') controlsNow.current?.onBackgroundImage(up.asset_id)
+        else controlsNow.current?.onPanelImage(which, up.asset_id)
+        setPanelUp({ which: null, problem: null, at: null })
+      },
+      () =>
+        setPanelUp({ which: null, problem: 'That picture could not be added. Try a PNG or JPEG.', at: which }),
+    )
+  }
+  //: A function, called in the markup: `framingOn` is defined further down.
+  const panelsOver = () =>
+    panels ? (
+    <>
+      {(['top', 'bottom'] as const).map((which) => (
+        <canvas
+          key={which}
+          ref={panels[which].canvas}
+          className="ed-panel"
+          data-panel={which}
+          data-framing={framingOn || undefined}
+          title={framingOn ? 'Drag to choose what this panel shows · scroll to zoom' : undefined}
+          onPointerDown={grabPanel(which, panels[which].ratio)}
+          style={panels[which].style}
+        />
+      ))}
+    </>
+  ) : null
+  //: The background picture, when that is the background: covering the frame — the middle
+  //: band with three panels — centred and never mirrored, as the export lays it.
+  const behindPicture = box ? backgroundPicture(frame) : null
+  const cardBehind = (
+    <>
+      {behindPicture ? (
+        <span
+          className="ed-backdrop ed-backdrop-picture"
+          aria-hidden
+          style={{ ...backdropStyle, transform: undefined, backgroundImage: `url("${assetUrl(behindPicture)}")` }}
+        />
+      ) : null}
+      {card.glow ? (
+        <canvas
+          ref={card.canvas}
+          className="ed-card-glow"
+          aria-hidden
+          style={{ ...card.glow.style, ...mirrored }}
+        />
+      ) : null}
+      {card.border ? (
+        <span
+          className="ed-card-border"
+          aria-hidden
+          style={{ ...card.border.style, background: frame.border_color }}
+        />
+      ) : null}
+    </>
+  )
 
   /*
    * Text layers — as many as the creator wants, like subtitles: each its own words, look, size,
@@ -865,11 +1018,24 @@ export function Captions({ s }: { s: Studio }) {
    * typed into it waited behind it. A row redraws when *its* line changes, and calls through
    * here, so a row that was not redrawn never calls an action from a stale render.
    */
+  /*
+   * On a dub, a line's end can be taken past the next line's start: the next line is pushed
+   * along — its start moved, its end kept — rather than the end stopping there. The voice is
+   * placed from the next line's moment (`speak.layout`), so this is how a line cut short is
+   * given the time to be said whole; the voice follows by itself, for nothing.
+   */
+  const retimeLine = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
+    const at = cues.findIndex((c) => c.id === id)
+    const next = dubbing && at >= 0 ? cues[at + 1] : undefined
+    const end = startMs + durationMs
+    if (next && end > next.startMs) retimeCue(next.id, end, Math.max(PUSHED_LEAST_MS, next.endMs - end))
+    retimeCue(id, startMs, durationMs, onFail)
+  }
   const rowActs = useRef({
     seek,
     flip,
     text: s.setCaptionText,
-    retime: retimeCue,
+    retime: retimeLine,
     keep: (term: string) => s.setGlossary([...s.glossary, term]),
     name: s.rememberName,
     remove: s.removeScene,
@@ -879,7 +1045,7 @@ export function Captions({ s }: { s: Studio }) {
     seek,
     flip,
     text: s.setCaptionText,
-    retime: retimeCue,
+    retime: retimeLine,
     keep: (term: string) => s.setGlossary([...s.glossary, term]),
     name: s.rememberName,
     remove: s.removeScene,
@@ -1218,7 +1384,8 @@ export function Captions({ s }: { s: Studio }) {
   ]
 
   //: The line the inspector is about, and its In and Out as last set there.
-  const { focus, focusAt, focusIn, focusOut, stepFocus } = useLineFocus(cues, live, head, retimeCue)
+  //: In and Out push the next line along on a dub, as the row's timing does (`retimeLine`).
+  const { focus, focusAt, focusIn, focusOut, stepFocus } = useLineFocus(cues, live, head, retimeLine)
   const focusText = focus ? burntIn(focus, tracks[0]) : ''
   const focusSecs = focus ? Math.max(0.001, (focus.endMs - focus.startMs) / 1000) : 1
   const focusRate = Math.round(focusText.trim().length / focusSecs)
@@ -1536,7 +1703,8 @@ export function Captions({ s }: { s: Studio }) {
                     live={live?.id === cue.id}
                     // A cue may not run past the one after it: burnt-in captions cannot overlap,
                     // so the second would be drawn on top of the first.
-                    ceiling={cues[i + 1]?.startMs ?? duration}
+                    //: On a dub it may push the next line along, which keeps a little of itself.
+                    ceiling={lineCeiling(cues, i, duration, dubbing)}
                     floor={cues[i - 1]?.endMs ?? 0}
                     onSeek={() => rowActs.current.seek(inside(cue.startMs, cue.endMs))}
                     onPeek={(ms) => rowActs.current.seek(ms)}
@@ -1563,6 +1731,7 @@ export function Captions({ s }: { s: Studio }) {
                     //: the line is its subtitles alone. Only hidden — nothing else changes.
                     saidHidden={written || (showSource && !reference)}
                     onWord={(id, how) => wordActs.current.pick(id, how)}
+                    unsaid={cutLines.has(cue.sceneId)}
                     onHear={(id) => wordActs.current.seekWord(id)}
                   />
                   ) : (
@@ -1680,6 +1849,10 @@ export function Captions({ s }: { s: Studio }) {
                   {/* The narration. Rendered rather than constructed, so it belongs to the
                       tree that owns it and its state can be seen from outside this file. */}
                   <audio ref={speech} hidden />
+                  {/* The upload's sound with its voices taken out, under the dub. */}
+                  <audio ref={keptEl} hidden preload="auto" />
+                  {/* The creator's own voice-overs — see `useVoiceOvers`. */}
+                  <audio ref={voiceOverEl} hidden preload="auto" />
                   {/* The background music, played under the dub — see `useMusicTrack`. */}
                   {/* Its fetch mode is set with its source, in `useMusicTrack`. */}
                   <audio ref={musicEl} hidden preload="auto" />
@@ -1695,8 +1868,9 @@ export function Captions({ s }: { s: Studio }) {
                       }
                     >
                       {blurring ? (
-                        <canvas ref={backdrop} className="ed-backdrop" aria-hidden style={mirrored} />
+                        <canvas ref={backdrop} className="ed-backdrop" aria-hidden style={backdropStyle} />
                       ) : null}
+                      {cardBehind}
                       {/*
                        * A still is drawn; a clip is played.
                        *
@@ -1740,6 +1914,7 @@ export function Captions({ s }: { s: Studio }) {
                           <span>No picture on this line yet.</span>
                         </span>
                       )}
+                      {panelsOver()}
                       {/* Regions on whatever picture is showing, timed on the narration. */}
                       {box && blurs.length ? (
                         <BlurArea
@@ -1760,8 +1935,9 @@ export function Captions({ s }: { s: Studio }) {
                     //: video is still uploading", which it was not.
                     <>
                     {blurring ? (
-                      <canvas ref={backdrop} className="ed-backdrop" aria-hidden style={mirrored} />
+                      <canvas ref={backdrop} className="ed-backdrop" aria-hidden style={backdropStyle} />
                     ) : null}
+                    {cardBehind}
                     <video
                       ref={video}
                       src={playingSrc ?? undefined}
@@ -1798,6 +1974,7 @@ export function Captions({ s }: { s: Studio }) {
                       //: Once more by itself; after that the button below.
                       onError={player.onError}
                     />
+                    {panelsOver()}
                     {vidState !== 'ready' ? (
                       <div className="ed-vid-wait" data-failed={vidState === 'failed' || undefined}>
                         {vidState === 'failed' ? (
@@ -2043,6 +2220,8 @@ export function Captions({ s }: { s: Studio }) {
                       voiced={voiced}
                       musicProblem={musicProblem}
                       onPlaceMusic={placeMusic}
+                      playhead={() => musicClock.current.now()}
+                      onSeek={(ms) => seek(ms)}
                     />
                   ) : null}
                   {pane === 'text' ? (
@@ -2056,7 +2235,19 @@ export function Captions({ s }: { s: Studio }) {
                       onChoose={chooseLayer}
                       onAdd={addLayer}
                       onPatch={patchLayer}
-                      onRemove={(id) => editLayers(layers.filter((l) => l.id !== id))}
+                      onRemove={(id) => {
+                        //: A voice-over's words go by hiding them on the piece: the server
+                        //: keeps its layer while the piece shows them.
+                        const of = layers.find((l) => l.id === id)?.voiceover
+                        if (of)
+                          s.setDubAudio({
+                            ...s.dubAudio,
+                            voiceovers: s.dubAudio.voiceovers.map((p) =>
+                              p.id === of ? { ...p, show_text: false } : p,
+                            ),
+                          })
+                        editLayers(layers.filter((l) => l.id !== id))
+                      }}
                       titles={s.titles}
                       onSaveTitle={s.saveTitle}
                       onUseTitle={placeTitle}
@@ -2093,7 +2284,15 @@ export function Captions({ s }: { s: Studio }) {
                   {pane === 'background' ? (
                     <BackgroundPanel
                       shape={shape}
-                      framing={framingControls}
+                      framing={
+                        framingControls && {
+                          ...framingControls,
+                          onPanelFile,
+                          panelUploading: panelUp.which,
+                          panelProblem: panelUp.problem,
+                          panelProblemAt: panelUp.at,
+                        }
+                      }
                       exact={Math.abs(filled - 1) < 0.01}
                     />
                   ) : null}
@@ -2218,6 +2417,42 @@ export function Captions({ s }: { s: Studio }) {
                               onSeek={seek}
                               onChange={editClips}
                             />
+                          ),
+                        },
+                      ]
+                    : []),
+                  //: The creator's own voice-overs, on any video with footage of its own.
+                  ...(voicesOver
+                    ? [
+                        {
+                          id: 'voiceovers',
+                          label: 'Your voice',
+                          off: !s.dubAudio.voiceovers.length,
+                          title: 'Your voice over the video — drag a piece to move it',
+                          onLabel: () => openPane('audio'),
+                          node: s.dubAudio.voiceovers.length ? (
+                            <VoiceOverLane
+                              pieces={s.dubAudio.voiceovers}
+                              total={duration}
+                              onSeek={seek}
+                              onMove={(id, at_ms) =>
+                                s.setDubAudio({
+                                  ...s.dubAudio,
+                                  voiceovers: s.dubAudio.voiceovers.map((p) =>
+                                    p.id === id ? { ...p, at_ms } : p,
+                                  ),
+                                })
+                              }
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="ed2-lane-ask"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => goTo('audio')}
+                            >
+                              + Add your voice
+                            </button>
                           ),
                         },
                       ]

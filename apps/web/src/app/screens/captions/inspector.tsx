@@ -15,7 +15,7 @@ import { IconClose } from '../../icons'
 import type { Studio } from '../../live'
 import { formatPosition, formatTimecode } from '../../time'
 import { Voices } from '../../Voices'
-import { type Cue, inside, lineIn } from './model'
+import { type Cue, inside, lineCeiling, lineIn, voiceWorking } from './model'
 import {
   CaptionWidth,
   EffectPicker,
@@ -31,6 +31,7 @@ import {
 import { STYLE_DEFAULTS, cssObject } from './Preview'
 import { Select } from '../../../ui/Select'
 import { CueText, TimeStep } from './Row'
+import { VoiceOverPanel } from './voiceovers'
 
 /** Words picked in the transcript: what to do with them — spell, keep, or cut. */
 export function SelectionPane({
@@ -254,13 +255,38 @@ export function LinePane({
             <TimeStep
               ms={focusOut}
               min={focusIn + 200}
-              max={cues[focusAt + 1]?.startMs ?? duration}
+              //: On a dub, past the next line's start: it is pushed along (`lineCeiling`).
+              max={lineCeiling(cues, focusAt, duration, s.recipe === 'dub' || s.recipe === 'recap')}
               label={`Line ${focusAt + 1} ends`}
               onChange={(v) => onStep(focusIn, v)}
               onStep={(v) => onSeek(Math.max(focusIn, v - 400))}
             />
           </div>
         </div>
+        {/* A dub's line its voice is cut off in: how long it takes to say, and the time to
+            give it in one press — Out moved on, the next line pushed along as far as needed. */}
+        {(() => {
+          const line = cues[focusAt]
+          const needs = line ? s.voiceCutNeeds[line.sceneId] : undefined
+          if (!line || needs === undefined) return null
+          const want = focusIn + needs + VOICE_ROOM_MS
+          const most = lineCeiling(cues, focusAt, duration, true)
+          const end = Math.min(want, most)
+          return (
+            <div className="ed2-voice-room">
+              <span>
+                The voice needs {(needs / 1000).toFixed(1)}s here and has{' '}
+                {((focusOut - focusIn) / 1000).toFixed(1)}s.
+                {want > most ? ' The next line can only give part of that — shorten the words too.' : ''}
+              </span>
+              {end > focusOut ? (
+                <button type="button" className="chip" onClick={() => onStep(focusIn, end)}>
+                  Give it {((end - focusIn) / 1000).toFixed(1)}s
+                </button>
+              ) : null}
+            </div>
+          )
+        })()}
         <span className="ed2-read" data-warn={rushed || undefined}>
           <i aria-hidden="true" />
           {rushed ? 'Too fast to read' : 'Easy to read'} · {rate} {rate === 1 ? 'character' : 'characters'} a
@@ -507,6 +533,9 @@ export function LookPane({
  * The voice: on a subtitled video, a way to add one; on a dub or a narration, who speaks,
  * making the speech, and its pace and loudness.
  */
+/** A little past the time a cut line's voice takes, so the next line's breath fits too. */
+const VOICE_ROOM_MS = 150
+
 /** How many line numbers the voice panel lists before it says how many more there are. */
 const UNSPOKEN_SHOWN = 24
 
@@ -676,7 +705,7 @@ export function VoicePane({
                 : s.generatingVoice
                   ? s.voiceState === 'stale' && !s.voiceUnspoken
                     ? 'Moving the voice to your new timing…'
-                    : `Speaking ${s.voiceUnspoken || lines} ${(s.voiceUnspoken || lines) === 1 ? 'line' : 'lines'}…`
+                    : voiceWorking(s.voiceProgress, s.voiceUnspoken || lines)
                   : !s.voiceId
                     ? 'Pick a voice, then generate it from your subtitles.'
                     : s.voiceState === 'ready'
@@ -699,8 +728,25 @@ export function VoicePane({
               ) : null}
             </small>
           ) : null}
+          {voiced && s.generatingVoice && s.voiceProgress?.step === 'speak' && s.voiceProgress.of ? (
+            <progress
+              className="ed-voice-progress"
+              max={s.voiceProgress.of}
+              value={s.voiceProgress.done ?? 0}
+              aria-label="Lines spoken"
+            />
+          ) : null}
           {voiced && s.voiceState === 'stale' && s.voiceUnspokenLines.length > 0 && !s.generatingVoice ? (
             <UnspokenLines ids={s.voiceUnspokenLines} cues={cues} onGo={onGoToLine} />
+          ) : null}
+          {/* Lines the voice could not say to the end in their time: counted here, and marked
+              red in the list, to review and fix one by one. */}
+          {dubbing && !s.generatingVoice && s.voiceCutLines.length > 0 ? (
+            <small className="ed-hear-note ed-cut-note">
+              {s.voiceCutLines.length === 1 ? 'One line is' : `${s.voiceCutLines.length} lines are`} cut off before the
+              voice finishes — marked red in the list. Shorten the words or give the line more time and it is no longer
+              marked; generate again to hear it.
+            </small>
           ) : null}
           {voiced ? (
             /*
@@ -725,6 +771,21 @@ export function VoicePane({
                 ticks={[0, 50, 100, 150, 200]}
                 onChange={(pct) => s.setDubAudio({ ...s.dubAudio, voice_volume: pct / 100 })}
               />
+              {/* Off by default: the words are the creator's, and rewording them is theirs to
+                  ask for — here for every generate, or once with "Fix the pace". */}
+              {dubbing ? (
+                <label
+                  className="ed-dubmix-fade"
+                  title="When a line takes longer to say than its time on screen, rewrite it shorter as the voice is made. Reset pace puts the words back."
+                >
+                  <input
+                    type="checkbox"
+                    checked={s.dubAudio.fit_lines}
+                    onChange={(e) => s.setDubAudio({ ...s.dubAudio, fit_lines: e.target.checked })}
+                  />
+                  Shorten lines too long to say
+                </label>
+              ) : null}
             </div>
           ) : null}
         </section>
@@ -749,6 +810,8 @@ export function AudioPane({
   voiced,
   musicProblem,
   onPlaceMusic,
+  playhead,
+  onSeek,
 }: {
   s: Studio
   narrating: boolean
@@ -756,6 +819,9 @@ export function AudioPane({
   voiced: boolean
   musicProblem: ComponentProps<typeof MusicPanel>['problem']
   onPlaceMusic: ComponentProps<typeof MusicPanel>['onPlace']
+  /** Where the playhead is, in the finished video: where a voice-over goes. */
+  playhead: () => number
+  onSeek: (ms: number) => void
 }) {
   const mutedThroughout = dubbing && s.dubAudio.original === 'off'
   return (
@@ -800,19 +866,36 @@ export function AudioPane({
                     groups={[
                       {
                         choices: [
+                          //: The default: nothing done to it — the volume above is all there is.
+                          { value: 'kept', label: 'Kept as it is' },
+                          //: Where the server has the model. Chosen before the voiceless copy
+                          //: exists, it is made then, and the original is muted under each
+                          //: line until it is there. Kept while chosen.
+                          ...(s.separates ||
+                          Object.keys(s.backgrounds).length > 0 ||
+                          s.dubAudio.original === 'background'
+                            ? [{ value: 'background', label: 'Voices removed, music kept' }]
+                            : []),
                           { value: 'under', label: 'Muted under the voice' },
                           { value: 'off', label: 'Muted throughout' },
                         ],
                       },
                     ]}
-                    onChange={(v) => s.setDubAudio({ ...s.dubAudio, original: v === 'off' ? 'off' : 'under' })}
+                    onChange={(v) =>
+                      s.setDubAudio({
+                        ...s.dubAudio,
+                        original:
+                          v === 'off' ? 'off' : v === 'background' ? 'background' : v === 'under' ? 'under' : 'kept',
+                      })
+                    }
                   />
                 </div>
-                <label className="ed-dubmix-fade" data-off={s.dubAudio.original === 'off' || undefined}>
+                <label className="ed-dubmix-fade" data-off={s.dubAudio.original !== 'under' || undefined}>
                   <input
                     type="checkbox"
                     checked={s.dubAudio.fade}
-                    disabled={s.dubAudio.original === 'off'}
+                    //: Nothing fades with the voices taken out: nothing is muted under a line.
+                    disabled={s.dubAudio.original !== 'under'}
                     onChange={(e) => s.setDubAudio({ ...s.dubAudio, fade: e.target.checked })}
                   />
                   Fade around each line
@@ -821,6 +904,24 @@ export function AudioPane({
             ) : null}
           </div>
         </section>
+      ) : null}
+      {/* The creator's own voice, on a subtitled video or a dub — whose voice goes down
+          under it with the video's sound. Not on a narration, which is its voice throughout. */}
+      {!narrating ? (
+        <VoiceOverPanel
+          pieces={s.dubAudio.voiceovers}
+          floor={s.dubAudio.under_voiceover}
+          adding={s.addingVoiceOver}
+          language={s.planLanguage}
+          voiceId={s.voiceId}
+          saying={s.sayingVoiceOver}
+          playhead={playhead}
+          onAdd={(file, at) => void s.addVoiceOver(file, at)}
+          onSay={s.sayVoiceOver}
+          onChange={(voiceovers) => s.setDubAudio({ ...s.dubAudio, voiceovers })}
+          onFloor={(under_voiceover) => s.setDubAudio({ ...s.dubAudio, under_voiceover })}
+          onSeek={onSeek}
+        />
       ) : null}
       {/* Music on any lane: under a voice, or under the video's own sound. */}
       <MusicPanel

@@ -5,6 +5,7 @@ nothing can listen."""
 from __future__ import annotations
 
 import asyncio
+import difflib
 import itertools
 import json
 import threading
@@ -80,6 +81,15 @@ PIECE_MS = 30_000
 #: is decoded again on its own (`speech.unheard`): 10 of the 13 came back, for 6 s more on
 #: 43 s (15 November). This much either side of such a stretch, so its edges are not clipped.
 AGAIN_MARGIN_MS = 300
+#: Loudness cannot tell a voice from a score, so a stretch heard again may be only music, and
+#: decoded on its own the model writes words into it anyway: "提纲" over a clip's opening bars,
+#: where Silero's utterance around it had decoded as nothing. So what a stretch says is checked
+#: by decoding it twice more, cut this far either side instead, and kept only if at least
+#: `AGAIN_AGREES` of its words come back in one of them. Speech says the same thing however it
+#: is cut, give or take a character at an edge — 42 of 44 lines of a drama, the two lost a lone
+#: "是" and a "别动" misheard three ways; that opening wrote "", "提问题" and "сть" (23 November).
+AGAIN_CHECK_MS = (0, 800)
+AGAIN_AGREES = 0.5
 #: Heard again on its own, a stretch of a laugh, a sigh or a hummed tune comes back as nothing
 #: but these: not a line anyone needs, so not kept.
 _FILLERS = frozenset("嗯啊哦呃嘿哈唉哎呀诶喔噢呵哼啦")
@@ -207,14 +217,21 @@ class _Sherpa:
         starts = [p.at_ms + round(s * 1000) for p in found for s in p.starts]
         again = speech.unheard(speech.speaking(wave), starts)
 
-        def heard_again(gap: speech.Stretch) -> _Piece | None:
-            a = max(0, (gap.start_ms - AGAIN_MARGIN_MS) * rate // 1000)
-            b = min(wave.size, (gap.end_ms + AGAIN_MARGIN_MS) * rate // 1000)
+        def cut(gap: speech.Stretch, margin_ms: int) -> _Piece | None:
+            a = max(0, (gap.start_ms - margin_ms) * rate // 1000)
+            b = min(wave.size, (gap.end_ms + margin_ms) * rate // 1000)
             return self._decoded(wave, a, b, keep=(gap.start_ms, gap.end_ms))
+
+        def heard_again(gap: speech.Stretch) -> _Piece | None:
+            piece = cut(gap, AGAIN_MARGIN_MS)
+            if piece is None or set(piece.tokens) <= _FILLERS:
+                return None
+            checks = [cut(gap, m) for m in AGAIN_CHECK_MS]
+            return piece if _agrees(piece.tokens, [c.tokens for c in checks if c]) else None
 
         kept = 0
         for piece in self._each(heard_again, again):
-            if piece is not None and not set(piece.tokens) <= _FILLERS:
+            if piece is not None:
                 found.append(piece)
                 kept += 1
         log.info("transcribe.paraformer.again", stretches=len(again), heard=kept)
@@ -417,6 +434,17 @@ def _timed(piece: _Piece) -> list[Word]:
             text = f" {text}"
         out.append(Word(text + marks[i], begin, end))
     return out
+
+
+def _agrees(said: Sequence[str], checks: Sequence[Sequence[str]]) -> bool:
+    """Whether at least `AGAIN_AGREES` of `said` comes back, in order, in one of `checks`."""
+    if not said:
+        return False
+    return any(
+        sum(b.size for b in difflib.SequenceMatcher(None, said, c).get_matching_blocks())
+        >= AGAIN_AGREES * len(said)
+        for c in checks
+    )
 
 
 def _spoken(tokens: Sequence[str]) -> str:
@@ -731,3 +759,57 @@ class Seamless:
             device=body.get("device"),
         )
         return Heard(lines=tuple(segments))
+
+
+class Spleeter:
+    """Deezer's Spleeter, two stems, int8 through sherpa-onnx: what in a recording is a voice
+    and what is everything else — the score, the room, a door, a crowd.
+
+    A dub replaces the voices and should keep the rest; muting the original under each line,
+    which is all there was before, took the music out with it. Of what sherpa runs, it was the
+    one that fits beside an export on a 4 GB server: on 2 minutes of a drama it took 6 s and
+    0.7 GB at its peak, where UVR's small MDX-Net took 40 s and 2.5 GB and its HQ model ran out
+    of memory past 6 GB; under a spoken line it took the sound from -7.5 to -24.7 dB, against
+    UVR's -25.8, and by ear it was the one chosen (23 November).
+
+    It decodes all it is given at once, so it is given `SECONDS` at a time (`execution.
+    separate`). Built once per job and let go after, like `Paraformer`.
+    """
+
+    #: Spleeter's own rate, and what it is fed: stereo, 44.1 kHz.
+    RATE = 44_100
+    #: How much it is given at once. Its memory grows with this (0.4 GB at 10 s, 0.6 at 20).
+    SECONDS = 10
+
+    def __init__(self, model_dir: Path, threads: int) -> None:
+        import sherpa_onnx  # imported here: optional dependency (the `asr` extra)
+
+        self._split = sherpa_onnx.OfflineSourceSeparation(
+            sherpa_onnx.OfflineSourceSeparationConfig(
+                model=sherpa_onnx.OfflineSourceSeparationModelConfig(
+                    spleeter=sherpa_onnx.OfflineSourceSeparationSpleeterModelConfig(
+                        vocals=str(model_dir / "vocals.int8.onnx"),
+                        accompaniment=str(model_dir / "accompaniment.int8.onnx"),
+                    ),
+                    num_threads=threads,
+                    provider="cpu",
+                )
+            )
+        )
+
+    @classmethod
+    def configured(cls) -> Spleeter | None:
+        """The model, if `SPLEETER_MODEL_DIR` is set; None, and the original kept as it is,
+        if not."""
+        settings = get_settings()
+        if not settings.spleeter_model_dir:
+            return None
+        return cls(Path(settings.spleeter_model_dir), max(1, settings.asr_threads))
+
+    def background(self, samples: np.ndarray) -> np.ndarray:
+        """Everything but the voices in `samples` — float32, (2, n) at `RATE` — as (2, n).
+        The model hands back a little less than it was given, a frame's rounding; the rest is
+        silence, so a stretch stays as long as it was."""
+        out = self._split.process(sample_rate=self.RATE, samples=np.ascontiguousarray(samples))
+        rest = np.asarray(out.stems[1].data, dtype=np.float32)[:, : samples.shape[1]]
+        return np.pad(rest, ((0, 0), (0, samples.shape[1] - rest.shape[1])))

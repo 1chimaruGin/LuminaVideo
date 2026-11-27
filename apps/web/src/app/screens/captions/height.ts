@@ -78,6 +78,75 @@ export function useFillBelow(editor: RefObject<HTMLElement | null>): void {
   }, [editor])
 }
 
+//: Room under the last lane, so it does not sit on the window's edge.
+export const FIT_BELOW = 6
+//: What the picture keeps when the timeline grows to show every lane: in a short window the
+//: lanes come first — held to `TIME_MOST`, the music lane was out of reach — but never all.
+export const PICTURE_LEAST = 160
+
+/** The fitted height allowed in an editor this tall: every lane, leaving the picture at least
+ *  `PICTURE_LEAST`, and never less than a dragged timeline may be. */
+export function fittedHeight(fit: number, editor: number): number {
+  return Math.round(Math.max(TIME_MIN, Math.min(fit, editor - PICTURE_LEAST)))
+}
+
+/**
+ * The height that shows every lane: from the timeline's top to where its last lane ends, then
+ * the horizontal scrollbar under the lanes and a little room. What the timeline is until the
+ * creator drags it. Measured to where the lanes end rather than summed from their parts, so a
+ * margin or a border somewhere between is never left out.
+ */
+export function fitHeight(lastLaneEnd: number, scrollbar: number): number {
+  return Math.ceil(lastLaneEnd + scrollbar + FIT_BELOW)
+}
+
+/**
+ * Sizes the timeline to its lanes until the creator drags it (`--ed2-time-fit`).
+ *
+ * It was a fixed 236 px, "every lane, the music one included" — until a lane was added (the
+ * creator's own voice), and the music lane went under the screen's edge with no way to
+ * reach it. Measured instead, so a lane added or one that appears (stickers) is never cut off.
+ * Watched for lanes coming and going, and remeasured once a frame at most.
+ */
+export function useTimelineFit(editor: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const el = editor.current
+    if (!el) return
+    let frame = 0
+    let last = ''
+    const measure = () => {
+      frame = 0
+      const time = el.querySelector<HTMLElement>('.ed2-time')
+      const lanes = el.querySelectorAll<HTMLElement>('.ed2-lane-names > *, .ed2-track > .ed2-lane')
+      const scroll = el.querySelector<HTMLElement>('.ed2-scroll')
+      if (!time || !lanes.length) return
+      //: In the editor's own pixels: the boxes are the screen's, under the page's CSS zoom.
+      const zoom = zoomOf(time)
+      const top = time.getBoundingClientRect().top
+      let end = 0
+      for (const lane of lanes) end = Math.max(end, lane.getBoundingClientRect().bottom - top)
+      const scrollbar = scroll ? scroll.offsetHeight - scroll.clientHeight : 0
+      const px = fittedHeight(fitHeight(end / zoom, scrollbar), el.clientHeight)
+      const value = `${px}px`
+      if (value === last) return
+      last = value
+      el.style.setProperty('--ed2-time-fit', value)
+    }
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    measure()
+    const lanes = new MutationObserver(soon)
+    lanes.observe(el, { childList: true, subtree: true })
+    window.addEventListener('resize', soon)
+    return () => {
+      cancelAnimationFrame(frame)
+      lanes.disconnect()
+      window.removeEventListener('resize', soon)
+    }
+  }, [editor])
+}
+
 /**
  * The timeline's height, and the handle that changes it: drag its top edge, or focus the
  * handle and use the arrow keys. A double click puts it back. `null` until the creator moves

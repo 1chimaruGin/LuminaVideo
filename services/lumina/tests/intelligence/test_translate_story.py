@@ -31,6 +31,10 @@ STORY = {
         },
         {"heard": ["沈玉"], "spelled": "ရှန်ယွီ", "gender": "female", "who": "the heroine"},
     ],
+    "addresses": [
+        {"speaker": "ကူဟွိုင်အန်", "to": "ရှန်ယွီ", "says": "ငါ / မင်း; rough, teasing"},
+        {"speaker": "ရှန်ယွီ", "to": "ကူဟွိုင်အန်", "says": "ကျွန်မ / ရှင်; playful"},
+    ],
     "notes": ["The transcript writes 他 for Shen Yu; she is a woman."],
 }
 
@@ -85,8 +89,87 @@ async def test_every_batch_is_sent_with_the_story_of_the_whole_track() -> None:
         assert "About this video" in request
         assert "顾淮安 / 顾怀安 → ကူဟွိုင်အန် (male)" in request, "one spelling for both"
         assert "The transcript writes 他 for Shen Yu" in request
+        #: How each pair speaks, decided once for the whole video, in every batch alike.
+        assert "ကူဟွိုင်အန် to ရှန်ယွီ: ငါ / မင်း; rough, teasing" in request
+        assert "ရှန်ယွီ to ကူဟွိုင်အန်: ကျွန်မ / ရှင်; playful" in request
         #: Before the lines, which are still the last thing in the request.
         assert request.index("About this video") < request.index("1. ")
+
+
+async def test_every_batch_reads_the_whole_episode_and_knows_which_lines_are_its_own() -> None:
+    """Forty lines and a summary was all a batch saw: the capital (京里) went on being "the
+    manager" (经理) where only a later scene made it plain, and the heroine got another
+    woman's name (26 November). Each batch now reads every line of the video first — still
+    writing back only its own — told which of them those are."""
+    engine = _Reading()
+    lines = [f"{line}{i}" for i, line in enumerate(SAID * 3)]  # 72 lines, two batches
+    await _translated(engine, lines)
+    first, second = engine.batches()
+    for request in (first, second):
+        assert lines[0] in request and lines[-1] in request
+        assert "for reading only" in request
+        #: Read before it is asked for anything, and the same opening for every batch.
+        assert request.index("for reading only") < request.index("Translate from")
+        #: Never numbered by place in the video: a batch numbered by it answered by it, and
+        #: every line of lines 41 to 80 came back "missing" (27 November).
+        assert "[41]" not in request and "answer only for the lines of the request" in (
+            request.lower()
+        )
+    #: Its own stretch marked, the rest not.
+    assert f">> {lines[0]}" in first and f"   {lines[40]}" in first
+    assert f"   {lines[0]}" in second and f">> {lines[40]}" in second
+
+
+def test_the_sheet_is_asked_to_decide_how_each_pair_speaks() -> None:
+    assert "How they speak to each other" in translate._STORY
+    assert "decided once" in translate._STORY
+
+
+def test_letters_of_a_third_script_are_caught_one_is_enough() -> None:
+    """A Khmer sign in a Burmese word, a Thai one in another (26 November): no reader can read
+    them, and nothing should ever put one there."""
+    garbled = translate._garbled
+    assert garbled("ဒါဆိုရင်တော့ တ្យာခံရတော့မှာပဲ။", source="zh", target="my")
+    assert garbled("လျှောက်ပြួតမနေနဲ့", source="zh", target="my")
+    #: Burmese itself, English words, numbers and the lyric mark are all at home there; the
+    #: source's own script is a different failure (`_leaked`).
+    assert not garbled("ဒါဆိုရင်တော့ လေပဲ စားရမယ်။", source="zh", target="my")
+    assert not garbled("Wi-Fi ချိတ်ထားတယ် ♪ ၁၉၇၆ café", source="zh", target="my")
+    assert not garbled("淮安 က", source="zh", target="my")
+
+
+async def test_a_garbled_line_is_asked_for_again() -> None:
+    class _Slipping(_Reading):
+        """Writes a Khmer sign into the first answer, and clean Burmese when asked again."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.tries = 0
+
+        async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+            if schema is translate.Story:
+                return await super().structured(ask, schema)
+            self.asked.append((schema, ask))
+            self.tries += 1
+            rows = [r for r in str(ask.parts[0]).splitlines() if r[:1].isdigit() and ". " in r]
+            said = "တ្យာ" if self.tries == 1 else "ဘာသာပြန်"
+            return ai.Answer(value=schema(lines=[said] * len(rows)), model="fake-1")
+
+    engine = _Slipping()
+    out = await _translated(engine, ["人呢。", "这门是不是开过。"])
+    assert out == ["ဘာသာပြန်", "ဘာသာပြန်"]
+    assert "letters of another script" in engine.batches()[-1]
+
+
+def test_a_long_video_is_read_around_the_batch() -> None:
+    """A long talk is thousands of lines: what goes with a batch is the stretch around it, as
+    much as `EPISODE_CHARS` holds, the batch itself always in it."""
+    lines = [f"第{i}句话这是一句很长的台词。" for i in range(5000)]
+    text = translate._episode(lines, list(range(2500, 2540)))
+    assert f">> {lines[2500]}" in text and f">> {lines[2539]}" in text
+    assert lines[0] not in text and lines[4999] not in text
+    assert f"   {lines[2499]}" in text, "the lines around it, unmarked"
+    assert len(text) < translate.EPISODE_CHARS + 500
 
 
 async def test_the_system_prompt_stays_the_same_for_every_batch() -> None:

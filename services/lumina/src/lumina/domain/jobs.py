@@ -37,6 +37,9 @@ class Stage(StrEnum):
     SPEAK = "speak"
     #: The voice put together from lines `SPEAK` stored: placed, paced, levelled — ffmpeg.
     VOICE = "voice"
+    #: An upload's voices taken out of its sound, once, for a dub to keep the rest under its
+    #: voice (`execution.separate`). First in the voice phase of a recipe that dubs an upload.
+    SEPARATE = "separate"
     CAPTIONS = "captions"
     COMPOSE = "compose"
     #: A light copy of an upload for the editor to play — see `stages.proxy`. Not part of any
@@ -102,6 +105,9 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.SPEAK: Pool.LIGHT,  # a request per line to a speech engine
     #: ffmpeg retimes, fits and levels the lines; a 274-line dub is hundreds of encodes.
     Stage.VOICE: Pool.CPU_RENDER,
+    #: A model over the whole upload's sound (Spleeter): with the other models that listen to
+    #: an upload, not in an export's way.
+    Stage.SEPARATE: Pool.ASR,
     Stage.CAPTIONS: Pool.CPU_RENDER,  # chromium rasterization
     Stage.COMPOSE: Pool.CPU_RENDER,  # ffmpeg
     Stage.PROXY: Pool.CPU_RENDER,  # ffmpeg

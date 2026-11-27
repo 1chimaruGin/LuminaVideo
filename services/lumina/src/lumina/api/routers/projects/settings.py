@@ -19,8 +19,10 @@ from lumina.api.schemas import (
     ProjectRename,
 )
 from lumina.db.models import (
+    Asset,
     Project,
 )
+from lumina.domain.assets import AssetKind
 from lumina.domain.plan import Recipe
 from lumina.domain.recipes import spec
 from lumina.execution import speak
@@ -97,6 +99,11 @@ async def switch_lane(
     #: near silent. The music and everything else stay as they were.
     if spec(project.recipe).speaks and not spec(wanted.value).speaks:
         project.dub_audio = {**(project.dub_audio or {}), "volume": 1.0}
+    #: Becoming a lane whose voice starts at its own pace, at that pace — unless the creator
+    #: set one already, as a dub before going back to subtitles.
+    starts_at = spec(wanted.value).voice_speed
+    if starts_at != 1.0 and "speed" not in (project.dub_audio or {}):
+        project.dub_audio = {**(project.dub_audio or {}), "speed": starts_at}
     project.recipe = wanted.value
     await session.commit()
     log.info("project.lane", project=str(project_id), recipe=wanted.value)
@@ -141,9 +148,18 @@ async def set_framing(
             f"no export shape {aspect!r} — try one of {', '.join(ffmpeg.SHAPES)}",
         )
 
+    #: A side panel's or the background's picture is one of the uploads, and a picture rather
+    #: than any file.
+    for picture in (body.top_image, body.bottom_image, body.background_image):
+        if picture is not None:
+            asset = await session.get(Asset, picture)
+            if asset is None or asset.kind != AssetKind.IMAGE.value:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a picture")
+
     # A new dict rather than an in-place edit: SQLAlchemy does not see a mutation inside a
-    # JSONB value, so changing a key of the loaded dict would never be written.
-    project.framing = {**(project.framing or {}), aspect: body.model_dump()}
+    # JSONB value, so changing a key of the loaded dict would never be written. As JSON, so
+    # the pictures' ids are stored as the strings JSONB holds.
+    project.framing = {**(project.framing or {}), aspect: body.model_dump(mode="json")}
     # Committed, for the same reason `choose_voice` commits: the session is not committed for
     # the endpoint, and a flush alone returns the new value and then rolls it back.
     await session.commit()

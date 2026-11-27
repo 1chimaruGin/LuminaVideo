@@ -150,6 +150,8 @@ async def create_project(
         #: A clip is cut out of a long video to be posted as a short, so it starts vertical.
         #: Every other lane starts in the shape it was filmed in.
         edit_shape=defined.shape,
+        #: The pace its voice starts at, where its lane has one of its own (`voice_speed`).
+        dub_audio={"speed": defined.voice_speed} if defined.voice_speed != 1.0 else None,
     )
     session.add(project)
     await session.flush()

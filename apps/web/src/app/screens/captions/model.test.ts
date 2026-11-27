@@ -10,8 +10,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bandsOf,
+  bandsPx,
   burntIn,
+  cardIn,
+  cardPx,
   clipAt,
+  coverIn,
+  framedIn,
   type Cue,
   fillZoom,
   FITTED,
@@ -144,5 +150,68 @@ describe('reading speed, as the server measures it', () => {
     //: The English line needs 1765 ms; 8% of grace either way decides it, as on the server.
     expect(rushedAt('Light is fast but not instant.', 17, 1640)).toBe(false)
     expect(rushedAt('Light is fast but not instant.', 17, 1630)).toBe(true)
+  })
+})
+
+describe('cardIn', () => {
+  //: A picture filling the middle half of a 9:16 frame.
+  const box = { w: 1, h: 0.5, left: 0, top: 0.25 }
+  const ratio = 9 / 16
+
+  it('draws nothing without a picture, or with no card chosen', () => {
+    expect(cardIn(null, ratio, { glow: 50, border: 50 })).toEqual({ glow: null, border: null })
+    expect(cardIn(box, ratio, { glow: 0, border: 0 })).toEqual({ glow: null, border: null })
+  })
+
+  it('grows the picture by the border on every side, in the frame’s short side', () => {
+    //: Border 100 is 2% of the short side (the width): 2% each side across, 2%·9/16 down.
+    const { border } = cardIn(box, ratio, { glow: 0, border: 100 })
+    const s = border!.style
+    expect(parseFloat(s.left)).toBeCloseTo(-2, 6)
+    expect(parseFloat(s.width)).toBeCloseTo(104, 6)
+    expect(parseFloat(s.top)).toBeCloseTo(25 - 2 * (9 / 16), 6)
+    expect(parseFloat(s.height)).toBeCloseTo(50 + 4 * (9 / 16), 6)
+  })
+
+  it('reaches three blurs past the picture, as the server’s margin does', () => {
+    const { glow } = cardIn(box, ratio, { glow: 100, border: 0 })
+    expect(glow!.sigma).toBeCloseTo(0.05, 9)
+    expect(glow!.reach).toBeCloseTo(0.15, 9)
+    expect(parseFloat(glow!.style.left)).toBeCloseTo(-15, 6)
+  })
+})
+
+describe('three panels', () => {
+  const f = { ...FITTED, panels: true, panel_size: 25 }
+
+  it('cuts the frame into bands as `Framing.bands` does', () => {
+    //: The server's test frame, 90x160: sides of 40 and a middle of 80.
+    expect(bandsPx(f, 160)).toEqual({ side: 40, mid: 80 })
+    expect(bandsPx(FITTED, 160)).toEqual({ side: 0, mid: 160 })
+    expect(bandsOf(f)).toEqual({ side: 0.25, mid: 0.5 })
+  })
+
+  it('puts the picture in the middle band, where `picture_rect` does', () => {
+    //: A 16:9 picture fitted into 90x80 is 50.625 tall, from 40 + 14.6875.
+    const b = framedIn(16 / 9, 90 / 160, f)
+    expect(b.w).toBeCloseTo(1, 9)
+    expect(b.h * 160).toBeCloseTo(50.625, 6)
+    expect(b.top * 160).toBeCloseTo(54.6875, 6)
+    expect(framedIn(16 / 9, 90 / 160, FITTED)).toEqual(framed(16 / 9, 90 / 160, FITTED))
+  })
+
+  it('covers a side band, zoomed and moved', () => {
+    //: A 16:9 picture over a 90x40 band covers it 90 wide; at zoom 3 from the left edge.
+    const c = coverIn(16 / 9, 90 / 40, 0, 0.5, 3)
+    expect(c.w).toBeCloseTo(3, 9)
+    expect(c.left).toBeCloseTo(0, 9)
+    expect(c.h).toBeCloseTo(3 * (90 / 40) / (16 / 9), 9)
+  })
+})
+
+describe('cardPx', () => {
+  it('is the server’s `glow_px` and `border_px`', () => {
+    expect(cardPx({ glow: 100, border: 50 }, 1080, 1920)).toEqual({ glow: 54, border: 11 })
+    expect(cardPx({ glow: 0, border: 0 }, 1080, 1920)).toEqual({ glow: 0, border: 0 })
   })
 })

@@ -8,7 +8,9 @@ from lumina.workers import asr, light, render
 
 
 def test_the_asr_pool_listens_and_does_nothing_else() -> None:
-    assert set(asr.handlers()) == {Stage.AUDIO}
+    """Listening to an upload, and taking its voices out of its sound for a dub: the two
+    things a local model does to an upload."""
+    assert set(asr.handlers()) == {Stage.AUDIO, Stage.SEPARATE}
 
 
 def test_each_pool_runs_its_own_chain_steps() -> None:

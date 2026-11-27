@@ -9,6 +9,7 @@ black" is a pixel read back from the output, not an assertion about a string.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,63 @@ def test_the_backdrop_blur_scales_the_exports_blur() -> None:
 
     assert sigma(Framing(background="blur")) == "6.00", "the default is the blur there was"
     assert sigma(Framing(background="blur", blur=80)) == "12.00"
-    assert float(sigma(Framing(background="blur", blur=0))) > 0, "gblur refuses a sigma of 0"
+
+
+def test_a_backdrop_blurred_little_is_made_at_full_size_and_sharp() -> None:
+    """Made at an eighth and scaled back up, the backdrop was soft however little it was
+    blurred — never the footage itself, zoomed in. Below `SHARP_BELOW` it is made at the
+    frame's own size, with the same look; at 0 it is not blurred at all."""
+    sharp = ffmpeg.place(OUT, Framing(background="blur", blur=0))
+    assert "gblur" not in sharp
+    assert f"crop={OUT.w}:{OUT.h}" in sharp, "at the frame's own size"
+    light = ffmpeg.place(OUT, Framing(background="blur", blur=10))
+    #: 10 at an eighth would be sigma 1.5; at full size, eight times that.
+    assert "gblur=sigma=12.00" in light and f"crop={OUT.w}:{OUT.h}" in light
+    soft = ffmpeg.place(OUT, Framing(background="blur", blur=40))
+    assert f"crop={OUT.w}:{OUT.h}" not in soft, "from SHARP_BELOW up, an eighth, as it was"
+
+
+def test_no_card_frame_is_the_framing_there_always_was() -> None:
+    for f in (Framing(), Framing(background="color", color="#123456"), Framing(background="blur")):
+        assert "fr_gl" not in ffmpeg.place(OUT, f) and "fr_fg" not in ffmpeg.place(OUT, f)
+    assert "pad=w='max(iw" in ffmpeg.place(OUT, Framing()), "black is still pad then crop"
+
+
+def test_a_card_frame_lays_glow_and_border_under_the_picture_where_it_was() -> None:
+    """The glow and the border are larger than the picture by a margin on every side, and put
+    so the picture inside them lands where `picture_rect` says — captions pinned to it with
+    it. The glow's colour and its coverage are blurred apart: blurred together with a clear
+    margin, black bled into the colours and the glow was a dark shadow."""
+    f = Framing(glow=50, border=50, border_color="#ffd25a", x=0.3, y=0.7)
+    glow, border = f.glow_px(OUT), f.border_px(OUT)
+    assert (glow, border) == (round(0.025 * OUT.w), round(0.01 * OUT.w))
+    chain = ffmpeg.place(OUT, f)
+    reach = 3 * glow
+    assert f"fillborders=left={reach}" in chain and "alphamerge" in chain
+    assert f"x='(W-w+{2 * reach})*0.3000-{reach}'" in chain
+    assert ":color=0xffd25a" in chain and f"x='(W-w+{2 * border})*0.3000-{border}'" in chain
+    #: On a plain colour too, on a frame of that colour. (At 100: this frame is 90 wide.)
+    assert "drawbox=c=0x123456:t=fill" in ffmpeg.place(
+        OUT, Framing(background="color", color="#123456", border=100)
+    )
+
+
+async def test_a_card_frame_renders(tmp_path: Path) -> None:
+    out = tmp_path / "card.png"
+    f = Framing(background="blur", blur=0, dim=40, glow=60, border=30, border_color="#ffd25a")
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", f"testsrc2=size={SOURCE.w}x{SOURCE.h}:duration=1",
+        "-vf", ffmpeg.place(OUT, f), "-frames:v", "1", str(out),
+    )  # fmt: skip
+    assert out.exists() and out.stat().st_size > 0
+
+
+def test_the_backdrop_is_darkened_as_much_as_chosen() -> None:
+    darkened = ffmpeg.place(OUT, Framing(background="blur"))
+    assert "eq=brightness=-0.120" in darkened, "the default is the darkening there was"
+    assert "eq=brightness=-0.500" in ffmpeg.place(OUT, Framing(background="blur", dim=50))
+    assert "eq=" not in ffmpeg.place(OUT, Framing(background="blur", dim=0))
+    assert Framing.of({"dim": 300}).dim == 100 and Framing.of({}).dim == 12
 
 
 async def _split_source(path: Path) -> Path:
@@ -100,6 +157,104 @@ async def test_fit_shows_the_whole_picture_between_black_bands(tmp_path: Path) -
     assert _black(await _pixel(out, OUT.w // 2, OUT.h - 6)), "a band below"
     assert _reddish(await _pixel(out, 4, mid)), "the left edge of the picture is in frame"
     assert _bluish(await _pixel(out, OUT.w - 5, mid)), "and so is the right"
+
+
+#: Three panels in the 90x160 frame: sides of 40, the middle 80, each side zoomed into one half.
+PANELS = Framing(panels=True, top_zoom=3, top_x=0.0, bottom_zoom=3, bottom_x=1.0)
+
+
+def test_three_panels_cut_the_frame_into_even_bands() -> None:
+    assert PANELS.bands(OUT) == (40, 80)
+    assert Framing().bands(OUT) == (0, OUT.h), "no panels: the whole frame"
+    assert Framing.of({"panels": True, "panel_size": 90}).panel_size == Framing.PANEL_MAX
+    assert Framing.of({"panels": "yes"}).panels is False
+
+
+def test_with_panels_the_picture_rect_is_in_the_middle_band() -> None:
+    r = ffmpeg.picture_rect(OUT, SOURCE, PANELS)
+    #: Fitted into 90x80: the full width, 50.625 tall, centred in the band from 40 to 120.
+    assert r.left == pytest.approx(0) and r.w == pytest.approx(1)
+    assert r.h * OUT.h == pytest.approx(50.625)
+    assert r.top * OUT.h == pytest.approx(40 + (80 - 50.625) / 2)
+
+
+@needs_ffmpeg
+async def test_three_panels_show_each_side_where_it_was_moved(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    out = await _cut(source, tmp_path / "panels.mp4", PANELS)
+    assert _reddish(await _pixel(out, 80, 20)), "the top panel is zoomed into the left half"
+    assert _bluish(await _pixel(out, 10, 140)), "the bottom one into the right half"
+    assert _black(await _pixel(out, 45, 44)), "the middle is fitted into its own band"
+    assert _reddish(await _pixel(out, 10, 80)) and _bluish(await _pixel(out, 80, 80))
+    mirrored = await _cut(source, tmp_path / "mirrored.mp4", replace(PANELS, flip=True))
+    assert _bluish(await _pixel(mirrored, 80, 20)), "mirrored before it is split"
+
+
+def test_a_panel_picture_is_an_asset_id_and_a_plain_path() -> None:
+    picture = "0f5c2a8e-4b1d-4c3e-9a77-1d2e3f405162"
+    f = Framing.of({"panels": True, "top_image": picture.upper(), "bottom_image": "logo.png"})
+    assert (f.top_image, f.bottom_image) == (picture, ""), "only an id, kept as stored"
+    with pytest.raises(ValueError):
+        f.with_files(Path("/tmp/a b;c"), None)
+
+
+@needs_ffmpeg
+async def test_a_side_panel_shows_the_picture_put_there(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    picture = tmp_path / "panel-top"
+    #: A JPEG with no extension, as the compose stage fetches it.
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "color=c=0x00ff00:s=200x100:d=0.04",
+        "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", str(picture),
+    )  # fmt: skip
+    f = replace(PANELS, flip=True).with_files(picture, None)
+    out = await _cut(source, tmp_path / "picture.mp4", f)
+    for x in (10, 80):
+        r, g, b = await _pixel(out, x, 20)
+        assert g > 150 and r < 100 and b < 100, "the top panel is the picture, unmirrored"
+    assert _reddish(await _pixel(out, 80, 140)), "the bottom one is still the footage"
+    assert await ffmpeg.probe_duration_ms(out) == pytest.approx(400, abs=60), "the footage's time"
+
+
+@needs_ffmpeg
+async def test_a_picture_background_fills_the_bands_unmirrored(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    picture = tmp_path / "picture-background"
+    #: Green on the left, white on the right: the right side shows whether it was mirrored.
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "color=c=0x00ff00:s=100x100:d=0.04",
+        "-f", "lavfi", "-i", "color=c=white:s=100x100:d=0.04",
+        "-filter_complex", "[0:v][1:v]hstack=inputs=2",
+        "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", str(picture),
+    )  # fmt: skip
+    asset = "0f5c2a8e-4b1d-4c3e-9a77-1d2e3f405162"
+    f = Framing.of({"background": "image", "background_image": asset, "flip": True})
+    assert f.pictures() == {"background": asset}
+    out = await _cut(source, tmp_path / "bg.mp4", f.with_files(None, None, picture))
+    r, g, b = await _pixel(out, 10, 6)
+    assert g > 150 and r < 100 and b < 100, "the band is the picture"
+    assert min(await _pixel(out, OUT.w - 10, 6)) > 200, "its right side still on the right"
+    assert _bluish(await _pixel(out, 4, OUT.h // 2)), "the footage, mirrored, over it"
+    assert Framing.of({"background": "image"}).pictures() == {}, "no picture chosen: nothing"
+
+
+@needs_ffmpeg
+async def test_a_side_panel_with_nothing_is_the_background_colour(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    f = replace(PANELS, background="color", color="#00ff00", top_none=True)
+    out = await _cut(source, tmp_path / "none.mp4", f)
+    r, g, b = await _pixel(out, 80, 20)
+    assert g > 150 and r < 100 and b < 100, "the top panel is the background's colour"
+    assert _bluish(await _pixel(out, 10, 140)), "the bottom one is still the footage"
+    assert Framing.of({"top_none": True}).top_none and not Framing.of({}).bottom_none
+
+
+@needs_ffmpeg
+async def test_three_panels_render_with_a_card_and_a_blurred_middle(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    f = replace(PANELS, background="blur", glow=60, border=100, border_color="#ffd25a")
+    out = await _cut(source, tmp_path / "card.mp4", f)
+    assert _reddish(await _pixel(out, 80, 20)), "the sides are as without a card"
 
 
 @needs_ffmpeg

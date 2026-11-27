@@ -128,6 +128,10 @@ class Settings(BaseSettings):
     #: them (`vendors.local._on_times`). Better words and sentence marks heard from the voice,
     #: for ten times the decoding and about 3.3 GB at the peak — not for a 4 GB server. Optional.
     qwen3_asr_model_dir: str = Field(default="", alias="QWEN3_ASR_MODEL_DIR")
+    #: Spleeter's 2-stem int8 models (sherpa-onnx: `vocals.int8.onnx`, `accompaniment.int8.onnx`)
+    #: — set, a dubbed upload's voices are taken out of its sound once, so the dub can keep its
+    #: music and effects under the voice (`vendors.local.Spleeter`). Off when empty.
+    spleeter_model_dir: str = Field(default="", alias="SPLEETER_MODEL_DIR")
     #: Threads a local transcription model decodes each stretch of speech on. More than two
     #: buy little: Qwen writes one token at a time, and on 3 minutes of a drama 2, 4 and 8
     #: threads decoded in 58, 43 and 40 s (19 November).
@@ -238,6 +242,11 @@ class Settings(BaseSettings):
     #: engine may be a paid one, and that is the operator's decision, never a side effect. Each
     #: move is logged (`ai.engine_spent`). See `platform.ai.fallback`.
     ai_fallback: bool = Field(default=False, alias="AI_FALLBACK")
+    #: Lines per translation request, and requests in flight at once (`translate.batch_size`,
+    #: `translate.lanes`). On a free Gemini key the per-minute limit is what runs out: one
+    #: lane sends an episode's requests one after another instead of in bursts of four.
+    translate_batch: int = Field(default=40, ge=5, le=300, alias="TRANSLATE_BATCH")
+    translate_lanes: int = Field(default=4, ge=1, le=8, alias="TRANSLATE_LANES")
     #: ElevenLabs, for the Standard and Premium voices. Its plans limit how many requests run
     #: at once rather than per minute; spacing a dub's lines this far apart keeps a few in
     #: flight at a time, and a "too many at once" answer is retried after a short wait.

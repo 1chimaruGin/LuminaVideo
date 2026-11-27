@@ -260,10 +260,24 @@ class PlanOut(BaseModel):
     #: The scenes those lines are on, in order, so the editor can say which lines they are.
     #: A line said twice with the same words is listed twice and counted once above.
     voice_unspoken_lines: list[uuid.UUID] = Field(default_factory=list)
+    #: The lines the voice made could not say to the end — ended early so the line after is not
+    #: held back further (`speak.MOST_LATE_MS`), or by the end of the video — in order, so the
+    #: editor can list them to shorten or retime. Empty until a voice is made.
+    voice_cut_lines: list[uuid.UUID] = Field(default_factory=list)
+    #: How long the voice takes to say each of those lines, in milliseconds, by scene: the
+    #: time to give a line for it to be said whole.
+    voice_cut_needs: dict[uuid.UUID, int] = Field(default_factory=dict)
     #: How far "Shift all" has moved the track in total, so the editor can offer to reset it.
     shifted_ms: int = 0
     #: How the dub sits over the original sound. Defaults on every lane; only a dub reads it.
     dub_audio: DubAudio = Field(default_factory=lambda: DubAudio())
+    #: Each upload's sound with its voices taken out, by upload id — what the editor plays
+    #: under the dub when `dub_audio.original` is "background". An upload missing here has
+    #: none yet: it is made with the voice, and only where the model is set up.
+    backgrounds: dict[str, uuid.UUID] = Field(default_factory=dict)
+    #: Whether this dub can keep its upload's sound with the voices taken out: a lane that
+    #: dubs an upload, on a server with the model set up. What offers the choice.
+    separates: bool = False
     #: What the captions come out as.
     language: str = "en"
     #: What was actually spoken, when that differs. `None` means the project is not a

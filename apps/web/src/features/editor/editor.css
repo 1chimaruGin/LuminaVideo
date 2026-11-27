@@ -429,6 +429,50 @@
   height: 100%;
   display: block;
 }
+/* The background picture: covering, centred, as the export crops it. */
+.lv .ed-backdrop-picture {
+  background-color: #000;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+/* Choosing the background picture, as a button would. */
+.lv .ed2-bg-pick {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 520 13px/1 var(--ui);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.lv .ed2-bg-pick:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.lv .ed2-bg-pick[data-off] {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Three panels: the same moment above and below the picture, laid over what of it hangs past
+   the middle band. Dragged and scrolled while the Background panel is open. */
+.lv .ed-panel {
+  position: absolute;
+  display: block;
+}
+.lv .ed-panel[data-framing] {
+  cursor: grab;
+  touch-action: none;
+}
+/* The picture as a card: its glow and its border, placed by percentages behind the picture. */
+.lv .ed-card-glow,
+.lv .ed-card-border {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
 .lv .ed-layer-box {
   position: absolute;
   max-width: 90%;
@@ -1483,6 +1527,153 @@
 .lv .ed-music-reset:hover {
   text-decoration: underline;
 }
+/* The creator's voice-overs: one row each, its moment, length and tools, its level under. */
+.lv .ed-voiceovers header button[data-live] {
+  border-color: var(--bad, #d66);
+  color: var(--bad, #d66);
+}
+.lv .ed-voiceover-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .ed-voiceover {
+  display: grid;
+  gap: 6px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+.lv .ed-voiceover-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 12px/1 var(--ui);
+  color: var(--ink-4);
+}
+.lv .ed-voiceover-head span {
+  flex: 1;
+}
+.lv .ed-voiceover-head button {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-voiceover-head button:hover,
+.lv .ed-voiceover-words button:hover,
+.lv .ed-say-go button:not(.primary):hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+/* How many of the lines the voice has spoken, while it speaks them. */
+.lv .ed-voice-progress {
+  inline-size: 100%;
+  block-size: 4px;
+  margin-block: 6px 2px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--line);
+  accent-color: var(--accent);
+  appearance: none;
+}
+.lv .ed-voice-progress::-webkit-progress-bar {
+  border-radius: 2px;
+  background: var(--line);
+}
+.lv .ed-voice-progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--accent);
+  transition: inline-size 0.4s ease;
+}
+.lv .ed-voice-progress::-moz-progress-bar {
+  border-radius: 2px;
+  background: var(--accent);
+}
+/* A typed piece's words, under its row, with the way to say them again. */
+.lv .ed-voiceover-words {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lv .ed-voiceover-words p {
+  flex: 1;
+  margin: 0;
+  font: 400 13px/1.5 var(--ui);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lv .ed-voiceover-words button,
+.lv .ed-say-go button:not(.primary) {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+/* Words being written to be spoken: the words, the voice, the pace, then speak. */
+.lv .ed-say {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  margin-block-end: 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+}
+.lv .ed-say textarea {
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 400 14px/1.5 var(--ui);
+  resize: vertical;
+}
+.lv .ed-say-voice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-say-voice .ed-sel {
+  flex: 1;
+  min-inline-size: 0;
+}
+.lv .ed-say-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .ed-say-go small {
+  flex: 1;
+  color: var(--ink-4);
+}
+.lv .ed-say small[data-bad] {
+  color: var(--bad, #d66);
+}
+/* In the Text panel, a voice-over's words: shown, not edited there. */
+.lv .ed-layer-said {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.lv .ed-layer-said span {
+  font: 400 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.lv .ed-layer-said small {
+  color: var(--ink-4);
+}
 
 .lv .chip.primary {
   border-color: var(--accent);
@@ -1963,6 +2154,27 @@
 .lv .ed-cue[data-live='true'] {
   border-color: var(--accent-line);
   background: var(--accent-soft);
+}
+/* A dub's line its voice is cut off in: red, playing or not, to find and fix. */
+.lv {
+  --cut-red: #ff6b6b;
+}
+.lv .ed-cue[data-unsaid='true'] {
+  border-color: rgba(255, 107, 107, 0.7);
+  background: rgba(255, 107, 107, 0.08);
+}
+.lv .ed-cue[data-unsaid='true'] .ed-n {
+  color: var(--cut-red);
+}
+.lv .ed-unsaid {
+  display: block;
+  margin-block-start: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 107, 107, 0.14);
+  color: var(--cut-red);
+  font: 600 9.5px/1.2 var(--ui);
+  white-space: nowrap;
 }
 
 .lv .ed-n {
@@ -2656,6 +2868,12 @@
 .lv .ed-unspoken button:hover {
   border-color: var(--accent-line);
   color: var(--ink);
+}
+/* How many lines the voice is cut off in; the lines themselves are red in the list. */
+.lv .ed-cut-note {
+  display: block;
+  margin-block-start: 8px;
+  color: var(--cut-red);
 }
 @media (max-width: 720px) {
   .lv .ed-dub {
@@ -3352,12 +3570,21 @@
   --ed2-inspect: clamp(300px, 22.2vw, 340px);
   /* Wide enough for its longest name, "Background", which 72 px cut to "Backgrou…". */
   --ed2-rail: 78px;
-  /* The creator's, once they drag its top edge (`captions/height.ts`); a phone's stays `auto`. */
-  --ed2-time: var(--ed2-time-set, 236px);
+  /* The creator's, once they drag its top edge; until then as tall as its lanes, measured
+     (`captions/height.ts`); a phone's stays `auto`. */
+  --ed2-time: var(--ed2-time-set, var(--ed2-time-fit, 236px));
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
   position: relative;
+}
+
+/* The older stylesheet's fixed 270 px for a video with stickers would otherwise win here over
+   the measured height, its selector being the more specific. */
+@media (min-width: 761px) {
+  .lv .ed2.ed2:has(.ed2-lane[data-lane='stickers']) {
+    --ed2-time: var(--ed2-time-set, var(--ed2-time-fit, 270px));
+  }
 }
 
 .lv .ed2-grid {
@@ -3821,6 +4048,15 @@
 .lv .ed2-words .ed-cue[data-live='true'] .ed-n {
   color: var(--ed2-gold);
 }
+/* A line the voice is cut off in: red here too, playing or not. */
+.lv .ed2-words .ed-cue[data-unsaid='true'],
+.lv .ed2-words .ed-cue[data-unsaid='true'][data-live='true'] {
+  background: rgba(255, 107, 107, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.7);
+}
+.lv .ed2-words .ed-cue[data-unsaid='true'] .ed-n {
+  color: var(--cut-red);
+}
 .lv .ed2-words .ed-cue-time {
   grid-column: 2;
   padding-top: 2px;
@@ -4019,7 +4255,11 @@
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
 }
-.lv .ed2-seg button {
+/* A choice that opens a file picker — a side panel's Picture — is a label, styled as its
+   neighbours. */
+.lv .ed2-seg button,
+.lv .ed2-seg label {
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -4033,9 +4273,11 @@
     background 0.2s var(--ease),
     color 0.12s var(--ease);
 }
-.lv .ed2-seg button:hover {
+.lv .ed2-seg button:hover,
+.lv .ed2-seg label:hover {
   color: var(--ink);
 }
+.lv .ed2-seg label[aria-checked='true'],
 .lv .ed2-seg button[aria-checked='true'],
 .lv .ed2-seg button[aria-selected='true'],
 .lv .ed2-seg button[data-on] {
@@ -4108,7 +4350,8 @@
 .lv .ed2-shape-fit .ed2-seg {
   display: flex;
 }
-.lv .ed2-shape-fit .ed2-seg button {
+.lv .ed2-shape-fit .ed2-seg button,
+.lv .ed2-shape-fit .ed2-seg label {
   flex: 1;
   justify-content: center;
   padding: 0 8px;
@@ -4125,7 +4368,13 @@
 }
 .lv .ed2-shape-row input[type='range'] {
   flex: 1;
+  min-inline-size: 0;
   accent-color: var(--ed2-gold);
+}
+/* The label before a slider, one width for each row, so Amount's and Darkness's line up. */
+.lv .ed2-shape-row > small:first-child {
+  flex: none;
+  min-inline-size: 4.5em;
 }
 .lv .ed2-inspect .ed2-shape-fit {
   gap: 14px;
@@ -4456,6 +4705,23 @@
   gap: 6px;
   font: 500 12.5px/1.4 var(--ui);
   color: var(--ink-3);
+}
+/* A line its voice is cut off in: how long the voice needs, and the time to give it. */
+.lv .ed2-voice-room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 107, 107, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.45);
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--cut-red);
+}
+.lv .ed2-voice-room span {
+  flex: 1;
+  min-inline-size: 12em;
 }
 .lv .ed2-read i {
   width: 6px;
@@ -4805,18 +5071,25 @@
   color: #ffb4a8;
 }
 
+/* The lanes scroll up and down under the bar when the timeline is shorter than they are — a
+   short window caps it (`TIME_MOST`), or it was dragged down — so the music lane and those
+   under it can always be reached. The names scroll with their lanes. */
 .lv .ed2-lanes {
   position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
+/* Over the ruler, inside the lanes: above them it was cut off once the lanes could scroll. */
 .lv .ed2-drag-time {
   position: absolute;
   top: 0;
   z-index: 8;
-  transform: translate(-50%, calc(-100% - 6px));
+  transform: translate(-50%, 2px);
   padding: 4px 8px;
   border-radius: 7px;
   background: rgba(14, 16, 26, 0.92);
@@ -5059,6 +5332,24 @@
 }
 .lv .ed2-music:hover {
   background: rgba(95, 211, 160, 0.2);
+}
+/* The creator's own voice: the music's bar, in its own colour, so the two are told apart. */
+.lv .ed2-music.ed2-voiceover {
+  padding-inline: 6px;
+  border-color: rgba(240, 177, 92, 0.45);
+  background: rgba(240, 177, 92, 0.16);
+  color: #f0b15c;
+}
+/* Frozen: a marker at its moment, wide enough to read and to grab, its text spilling over. */
+.lv .ed2-music.ed2-voiceover[data-frozen] {
+  min-width: 46px;
+  overflow: visible;
+  border-style: dashed;
+}
+.lv .ed2-music.ed2-voiceover:hover,
+.lv .ed2-music.ed2-voiceover[data-dragging] {
+  border-color: #f0b15c;
+  background: rgba(240, 177, 92, 0.28);
 }
 .lv .ed2-music[data-dragging] {
   cursor: grabbing;

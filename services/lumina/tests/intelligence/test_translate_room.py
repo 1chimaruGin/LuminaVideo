@@ -41,22 +41,27 @@ def test_no_language_tells_its_translator_to_keep_sentences_short(code: str) -> 
     assert profile.for_translation != profile.system_suffix, "a translation register of its own"
 
 
-@pytest.mark.parametrize(
-    ("spoken", "said"), [(True, "spoken aloud by a voice"), (False, "read as a caption")]
-)
-def test_each_line_goes_with_its_time_and_how_it_will_be_used(spoken: bool, said: str) -> None:
-    text = translate._ask_text(
-        ["Hello there.", "We leave at dawn."],
-        source="en",
-        target="my",
-        keep=(),
-        insist=None,
-        whole=False,
-        seconds=[1.25, 3.0],
-        spoken=spoken,
-    )
+def test_a_subtitle_and_a_dub_are_asked_for_the_same_whole_translation() -> None:
+    """Each line goes with its time, for reference only. Told a dub's lines would be spoken
+    in that time, the translator cut them short — a dub at 1.5x most of all (26 November);
+    one translation now serves the reader and the voice, and its timing is fitted after."""
+
+    def asked(spoken: bool) -> str:
+        return translate._ask_text(
+            ["Hello there.", "We leave at dawn."],
+            source="en",
+            target="my",
+            keep=(),
+            insist=None,
+            whole=False,
+            seconds=[1.25, 3.0],
+            spoken=spoken,
+        )
+
+    text = asked(True)
     assert "1. [1.2 s] Hello there." in text and "2. [3.0 s] We leave at dawn." in text
-    assert said in text
+    assert text == asked(False)
+    assert "spoken aloud" not in text and "fit" not in translate._SYSTEM.split("3.")[1][:400]
 
 
 def test_without_timing_the_request_is_as_it_was() -> None:
@@ -92,7 +97,7 @@ async def test_a_time_echoed_back_is_not_kept_in_the_translation() -> None:
         spoken=True,
     )
     assert out == ["ဘာသာပြန်", "ဘာသာပြန်"]
-    assert "spoken aloud" in str(engine.asked[0].parts[0])
+    assert "[1.2 s]" in str(engine.asked[0].parts[0])
 
 
 async def test_timed_lines_reach_the_translator_with_their_seconds(monkeypatch) -> None:

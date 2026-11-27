@@ -73,7 +73,9 @@ async def test_lines_are_read_in_their_voices_and_kept_in_order(
 ) -> None:
     reads: list[tuple[str, list[str]]] = []
 
-    async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
+    async def lines(
+        texts: list[str], *, language: str, voice: str, on_said: object = None
+    ) -> list[bytes]:
         reads.append((voice, texts))
         return [f"{voice}:{t}".encode() for t in texts]
 

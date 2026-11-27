@@ -127,8 +127,14 @@ class BurmesePack:
         # counts about one unit per syllable (`timing.reading_units` drops the letter an asat
         # closes); at 9 per counted letter, which ran half as long again as the syllables,
         # 290 of a drama's 526 lines were flagged too fast and 82 are now.
+        #
+        # 12, not 10: comfortable is not the limit. A drama translated in full, each line
+        # already timed from the silence before it to the silence after, read at 7.5 a second
+        # in the middle and 11 in its fastest tenth; at 10, 42 of its 296 lines were flagged
+        # with no time left to give them (27 November). At 12 — 13 with `timing.TOLERANCE` —
+        # 8 are, the ones a reader would truly struggle with.
         sentence_enders=("။", "!", "?"),
-        cps=10.0,
+        cps=12.0,
         # Marks stack both above and below the base. At English line-height they collide with
         # the line above.
         line_height=1.75,
@@ -179,6 +185,10 @@ class BurmesePack:
         alternates=("gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"),
         sample="ဒီအသံက သင့်ဗီဒီယိုထဲက စာကြောင်းတစ်ကြောင်းကို ဒီလိုဖတ်ပါတယ်။",
         speakable=True,
+        #: The median over a 76-line drama dub in an ElevenLabs voice: 12.0, the middle 80%
+        #: between 8.7 and 14.3 (23 November). Its Burmese, translated with no length to
+        #: keep to, came out needing up to 1.8x to fit — 20 of its 76 lines past 1.2x.
+        cps=12.0,
         voices={
             **ENGINE_VOICES,
             #: Native Burmese speakers from the ElevenLabs voice library first — the only
@@ -242,7 +252,14 @@ class BurmesePack:
             "said with ငါ, never 'father'.\n"
             "Translate he and she by who is meant, not by the transcript's character: "
             "transcripts of Chinese often write 他 for a woman. Use သူမ for a woman and သူ "
-            "for a man."
+            "for a man.\n"
+            "Write people's names in Myanmar script, as they sound — 顾淮安 ဂူဟွိုင်းအန်း, "
+            "小沈 ရှောင်ရှန် — never in Latin letters or Chinese characters.\n"
+            "Write as people talk, not as books are written: spoken endings (တယ်, မယ်, ပြီ, "
+            "ဘူး), never the literary ones (သည်, မည်, ၏, ၍).\n"
+            "Someone older or senior speaking warmly to a young woman calls her ညီမ or ညီမလေး "
+            "and says ကျွန်မ or အမ; a junior soldier to an officer says ကျွန်တော် and ပါ, and "
+            "calls him by rank."
         ),
         hook_patterns=(
             "Open with the consequence, then explain how it happened.",

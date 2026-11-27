@@ -25,9 +25,11 @@ So, in order:
 
 from __future__ import annotations
 
+import itertools
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -309,16 +311,84 @@ def cut_before(line: Segment, at: int, pack: LanguagePack | None) -> tuple[Segme
     return first, second
 
 
+def at_sentences(lines: list[dict[str, Any]], pack: LanguagePack | None) -> list[dict[str, Any]]:
+    """Each heard line cut after every sentence end inside it, by its words' timing — for a
+    lane whose translation joins pieces of one sentence back together (`translate._runs`).
+
+    `group` keeps a sentence end that comes very early in a line — "对。" with the next
+    sentence straight after it — inside the line, so as not to leave a one-word subtitle. On a
+    lane that joins, that piece goes back onto the words before it, and keeping it there glued
+    the end of one sentence to the start of another: a remark about a couple and the
+    attendant's directions to their room became one line (27 November). The pause cannot be
+    trusted to say so: the engine had none there, and three seconds inside a word before it.
+
+    The first part ends at its last word; the second starts at its first. A line with no timed
+    words, or with nothing said after its sentence end, is left whole. Keys other than the
+    text, its timing and its words are kept on the first part, and a new speaker's mark with it.
+    """
+    enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
+    spaced = pack.typography.space_between_units if pack else None
+    out: list[dict[str, Any]] = []
+    for line in lines:
+        words = [Word(str(t), int(a), int(b)) for t, a, b in line.get("words") or []]
+        cuts = [
+            k + 1
+            for k in range(len(words) - 1)
+            if _ends(words[k].text, enders)
+            and any(not _is_punctuation(w.text) for w in words[k + 1 :])
+        ]
+        if not cuts:
+            out.append(line)
+            continue
+        kept = {
+            k: v for k, v in line.items() if k not in ("text", "start_ms", "duration_ms", "words")
+        }
+        bounds = [0, *cuts, len(words)]
+        for n, (a, b) in enumerate(itertools.pairwise(bounds)):
+            part = words[a:b]
+            start = line["start_ms"] if n == 0 else part[0].start_ms
+            end = part[-1].end_ms if b < len(words) else line["start_ms"] + line["duration_ms"]
+            out.append(
+                {
+                    **(kept if n == 0 else {k: v for k, v in kept.items() if k != "turn"}),
+                    "text": _join(part, spaced),
+                    "start_ms": int(start),
+                    "duration_ms": max(1, int(end - start)),
+                    "words": [[w.text, w.start_ms, w.end_ms] for w in part],
+                }
+            )
+    return out
+
+
 def fit(lines: Sequence[Segment], voice: np.ndarray | None) -> list[Segment]:
     """Lines onto the voice, then spaced the way subtitles are.
 
     `voice` says whether someone is speaking, one answer per `WINDOW_MS` — `speech.speaking`
     in the pipeline. None keeps the engine's own edges and only spaces them.
+
+    A line with no voice under it at all, nor within `SNAP_MS` of either edge, is dropped
+    (`unvoiced`): it is what a speech model writes over silence. Paraformer heard "民生" in a
+    pause 41 dB quieter than the lines either side of it, and the translation made it a fluent
+    Burmese caption over nothing — four such in one episode (23 November).
     """
     ordered = sorted(lines, key=lambda s: s.start_ms)
     if voice is not None and voice.any():
-        ordered = _onto_speech(ordered, voice)
+        ordered = _onto_speech([s for s in ordered if not unvoiced(s, voice)], voice)
     return _spaced(ordered)
+
+
+def unvoiced(line: Segment, frames: np.ndarray) -> bool:
+    """Whether no one is speaking anywhere under `line`, or within `SNAP_MS` of its edges.
+
+    The reach is the one an edge may move to meet the voice, so a real word the engine timed a
+    little off the speech — the trailing "娇" of a sentence cut in two — still touches it and is
+    kept. Music partly reads as voice to the loudness detector, so a lyric over a song is kept
+    too; only silence drops a line. A line past the end of what was measured is never judged.
+    """
+    reach = SNAP_MS // WINDOW_MS
+    a = max(0, line.start_ms // WINDOW_MS - reach)
+    b = line.end_ms // WINDOW_MS + reach + 1
+    return a < len(frames) and not frames[a:b].any()
 
 
 def _onto_speech(lines: list[Segment], frames: np.ndarray) -> list[Segment]:
