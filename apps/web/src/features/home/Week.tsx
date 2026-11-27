@@ -19,7 +19,7 @@ import type { EpisodeOut, ProjectOut, SplitSummaryOut } from '@lumina/client'
 import { assetUrl } from '../../api/client'
 import { useEpisodes, useLanguages, useProjects, useSplits, WORKING } from '../../api/queries'
 import type { Studio } from '../../app/live'
-import { laneOfProject, openProject, reachedOf } from '../../app/steps'
+import { laneOfProject, openAt, openProject, reachedOf } from '../../app/steps'
 import { ago } from '../../app/time'
 import { Clip, Skeleton } from '../../ui/Img'
 import { Still } from '../../ui/Still'
@@ -427,15 +427,5 @@ function splitView(s: Studio, x: SplitSummaryOut): View {
     at: SPLIT_STEP[x.state] ?? 0,
     done: x.state === 'done',
     open: () => openAt(s, 'split', `#/split?id=${x.id}`),
-  }
-}
-
-/** Open a screen at an address of its own: the screen reads the address when it opens. */
-function openAt(s: Studio, screen: 'series' | 'split', hash: string) {
-  s.go(screen)
-  try {
-    window.history.replaceState(window.history.state, '', hash)
-  } catch {
-    //: A sandboxed frame can refuse: the screen opens at its start instead.
   }
 }

@@ -43,35 +43,12 @@ import { Setup } from './Setup'
 import { AdsNew } from './AdsNew'
 import { ExplainerNew } from './ExplainerNew'
 import { StoryNew } from './StoryNew'
+import { stateLine } from './state'
 import { languageName } from './told'
 import { whoName, whoOf, WHO } from './who'
 import '../make/make.css'
 import '../voice/voice.css'
 import './series.css'
-
-/** What an episode is waiting on, in a few words. */
-export function stateLine(e: EpisodeOut): string {
-  if (e.state === 'waiting') return 'Next in line · Autopilot starts it after the one before'
-  if (e.problem && !WORKING.has(e.state)) return 'Stopped · open to try again'
-  switch (e.state) {
-    case 'researching':
-      return 'Looking up the facts…'
-    case 'facts':
-      return 'Facts ready for your check'
-    case 'writing':
-      return 'Writing the script…'
-    case 'script':
-      return 'Script ready for your check'
-    case 'making':
-      return 'Drawing, voicing, scoring…'
-    case 'rendering':
-      return 'Putting the video together…'
-    case 'ready':
-      return 'Ready to watch'
-    default:
-      return 'Stopped · open to try again'
-  }
-}
 
 export type Place = Record<string, string>
 

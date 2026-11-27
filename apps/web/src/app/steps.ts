@@ -107,6 +107,16 @@ export function openProject(s: Studio, id: string, recipe: string, exported: boo
   s.go(exported || !isLane(recipe) ? 'deliver' : homeFor(recipe))
 }
 
+/** Open a screen at an address of its own: the screen reads the address when it opens. */
+export function openAt(s: Studio, screen: 'series' | 'split', hash: string) {
+  s.go(screen)
+  try {
+    window.history.replaceState(window.history.state, '', hash)
+  } catch {
+    //: A sandboxed frame can refuse: the screen opens at its start instead.
+  }
+}
+
 /**
  * A plate per project.
  *
