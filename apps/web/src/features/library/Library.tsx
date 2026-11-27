@@ -7,13 +7,14 @@
  * its own; anything opens in a panel at the side, where it is renamed, drawn again or deleted,
  * and where a new character or place is made.
  *
- * Series kits, @names and a voice for each character come later; this is what the Library
- * already holds, laid out the way the chosen design is (the prototype's "Everything").
+ * With a series, a rail at the side lists Everything and each series, and the Library opens
+ * on the series worked on last, as its kit (`Kits`). @names and a voice for each character
+ * come later.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { LibraryItemOut, ProjectOut } from '@lumina/client'
+import type { LibraryItemOut, ProjectOut, ShowOut } from '@lumina/client'
 
 import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
@@ -25,7 +26,10 @@ import {
   useLanguages,
   useLibrary,
   useLibraryPrice,
+  useEpisodes,
   useProjects,
+  useSeriesFormats,
+  useShows,
   useStudioTracks,
   useTextStyles,
   useUpload,
@@ -35,6 +39,8 @@ import { laneOfProject, openProject } from '../../app/steps'
 import { ago, formatLength } from '../../app/time'
 import markUrl from '../../assets/lumina-disc-320.webp'
 import { Skeleton } from '../../ui/Img'
+import { Kit, KitCard, KitRail, lastUsed } from './Kits'
+import { Grid, Invite, Loading, Shelf, useCols } from './parts'
 import { Select } from '../../ui/Select'
 import { Still } from '../../ui/Still'
 import { IconClose, IconUpload } from '../../ui/icons'
@@ -73,15 +79,24 @@ export function Library({ s }: { s: Studio }) {
   const [show, setShow] = useState<Show>(() => remembered(s.screen))
   const [find, setFind] = useState('')
   const [opened, setOpened] = useState<Opened | null>(null)
+  //: Everything, or a series by its id; until one is picked, the series worked on last.
+  const [picked, setPicked] = useState<string | null>(() =>
+    s.screen === 'identity' ? 'all' : null,
+  )
   const library = useLibrary()
   const projects = useProjects()
   const tracks = useStudioTracks()
+  const shows = useShows()
+  const episodes = useEpisodes()
+  const formats = useSeriesFormats()
   const cols = useCols()
   const search = useRef<HTMLInputElement>(null)
 
   //: The old brand address opens the look.
   useEffect(() => {
-    if (s.screen === 'identity') setShow('look')
+    if (s.screen !== 'identity') return
+    setShow('look')
+    setPicked('all')
   }, [s.screen])
   useEffect(() => {
     try {
@@ -114,8 +129,20 @@ export function Library({ s }: { s: Studio }) {
     sound: music.length,
     video: media.length,
   }
+  const kits = shows.data ?? []
+  const last = useMemo(() => lastUsed(kits, episodes.data ?? []), [kits, episodes.data])
+  const kit = kits.find((x) => x.id === (picked ?? last)) ?? null
+  const scope = kit ? kit.id : 'all'
+  //: The series are still coming: not Everything for a moment, then the kit.
+  const waiting = picked === null && shows.isLoading
   const q = find.trim()
+  const rail = kits.length > 0 && !q
   const open = (x: LibraryItemOut) => setOpened({ item: x.id })
+  const pick = (to: string) => {
+    setPicked(to)
+    setFind('')
+    window.scrollTo({ top: 0 })
+  }
   const make = (kind: Kind) => setOpened({ make: kind })
 
   const hello = [
@@ -153,7 +180,7 @@ export function Library({ s }: { s: Studio }) {
             onKeyDown={(e) => {
               if (e.key === 'Escape') setFind('')
             }}
-            placeholder="Search everything: a name, a place, a look, a track…"
+            placeholder="Search everything: a name, a place, a series, a track…"
             aria-label="Search your library"
           />
           {find ? (
@@ -174,234 +201,169 @@ export function Library({ s }: { s: Studio }) {
           <NewMenu s={s} onMake={make} />
         </div>
 
-        {q ? null : (
-          <div className="lx-shows" role="group" aria-label="Show">
-            {SHOWS.map(([k, name]) => (
-              <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
-                {name}
-                {count[k] ? <small>{count[k]}</small> : null}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {library.error ? (
-          <p className="lx-problem" role="alert">
-            {messageOf(library.error)}
-          </p>
-        ) : null}
-
-        {q ? (
-          <Found
-            q={q}
-            s={s}
-            people={people}
-            places={places}
-            media={media}
-            music={music}
-            onOpen={open}
-          />
-        ) : (
-          <>
-            {show === 'all' || show === 'person' ? (
-              <Shelf
-                title="Cast"
-                note={people.length ? `${people.length} · drawn once, the same in every video` : ''}
-                more={show === 'all' && people.length > cols ? () => setShow('person') : undefined}
-              >
-                {library.isLoading ? (
-                  <Loading cols={cols} />
-                ) : people.length ? (
-                  <Grid>
-                    {(show === 'all' ? people.slice(0, cols) : people).map((x) => (
-                      <CastCard key={x.id} item={x} onOpen={() => open(x)} />
-                    ))}
-                  </Grid>
-                ) : (
-                  <Invite
-                    title="Draw your first character"
-                    line="From words or your own photo: face, side and full body, the same in every video you put them in."
-                    act="New character"
-                    onAct={() => make('person')}
-                  />
-                )}
-              </Shelf>
-            ) : null}
-
-            {show === 'all' || show === 'place' ? (
-              <Shelf
-                title="Places"
-                note={places.length ? `${places.length}` : ''}
-                more={show === 'all' && places.length > cols ? () => setShow('place') : undefined}
-              >
-                {library.isLoading ? (
-                  <Loading cols={cols} wide />
-                ) : places.length ? (
-                  <Grid>
-                    {(show === 'all' ? places.slice(0, cols) : places).map((x) => (
-                      <PlaceCard key={x.id} item={x} onOpen={() => open(x)} />
-                    ))}
-                  </Grid>
-                ) : (
-                  <Invite
-                    title="Draw a place"
-                    line="A room, a street, a landscape: every scene set there looks like the same place."
-                    act="New place"
-                    onAct={() => make('place')}
-                  />
-                )}
-              </Shelf>
-            ) : null}
-
-            {show === 'all' || show === 'look' ? (
-              <Shelf title="Your look" note="Every new video starts with it">
-                <Look s={s} />
-              </Shelf>
-            ) : null}
-
-            {show === 'all' || show === 'sound' ? (
-              <Shelf
-                title="Sounds"
-                note={music.length ? 'Music made in Voice' : ''}
-                act={
-                  <button type="button" className="lx-more" onClick={() => s.go('voice')}>
-                    Make music
+        {/* Searching, the rail steps aside: a series it lists is among what is found. */}
+        <div className={rail ? 'lx-kb' : undefined}>
+          {rail ? (
+            <KitRail shows={kits} items={items} scope={scope} last={last} onScope={pick} s={s} />
+          ) : null}
+          <div className="lx-main">
+            {q || kit || waiting ? null : (
+              <div className="lx-shows" role="group" aria-label="Show">
+                {SHOWS.map(([k, name]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={show === k}
+                    onClick={() => setShow(k)}
+                  >
+                    {name}
+                    {count[k] ? <small>{count[k]}</small> : null}
                   </button>
-                }
-              >
-                <Sounds tracks={music} loading={tracks.isLoading} />
-              </Shelf>
+                ))}
+              </div>
+            )}
+
+            {library.error ? (
+              <p className="lx-problem" role="alert">
+                {messageOf(library.error)}
+              </p>
             ) : null}
 
-            {show === 'all' || show === 'video' ? (
-              <Shelf
-                title="Videos"
-                note={media.length ? 'Uploaded for your tasks · hover to play' : ''}
-                more={show === 'all' && media.length > cols ? () => setShow('video') : undefined}
-              >
-                {projects.isLoading ? (
-                  <Loading cols={cols} />
-                ) : media.length ? (
-                  <Grid>
-                    {(show === 'all' ? media.slice(0, cols) : media).map((m) => (
-                      <VideoCard key={m.asset} m={m} s={s} />
-                    ))}
-                  </Grid>
-                ) : (
-                  <Invite
-                    title="No uploads yet"
-                    line="Every video you upload for a task is kept here, ready to use again."
-                    act="Start a video"
-                    onAct={() => s.go('home')}
-                  />
-                )}
-              </Shelf>
-            ) : null}
-          </>
-        )}
+            {q ? (
+              <Found
+                q={q}
+                s={s}
+                people={people}
+                places={places}
+                media={media}
+                music={music}
+                shows={kits}
+                onOpen={open}
+                onKit={pick}
+              />
+            ) : waiting ? (
+              <Skeleton className="lx-kit-skel" />
+            ) : kit ? (
+              <Kit
+                show={kit}
+                episodes={episodes.data ?? []}
+                items={items}
+                formats={formats.data ?? []}
+                s={s}
+                onOpen={open}
+              />
+            ) : (
+              <>
+                {show === 'all' || show === 'person' ? (
+                  <Shelf
+                    title="Cast"
+                    note={
+                      people.length ? `${people.length} · drawn once, the same in every video` : ''
+                    }
+                    more={
+                      show === 'all' && people.length > cols ? () => setShow('person') : undefined
+                    }
+                  >
+                    {library.isLoading ? (
+                      <Loading cols={cols} />
+                    ) : people.length ? (
+                      <Grid>
+                        {(show === 'all' ? people.slice(0, cols) : people).map((x) => (
+                          <CastCard key={x.id} item={x} onOpen={() => open(x)} />
+                        ))}
+                      </Grid>
+                    ) : (
+                      <Invite
+                        title="Draw your first character"
+                        line="From words or your own photo: face, side and full body, the same in every video you put them in."
+                        act="New character"
+                        onAct={() => make('person')}
+                      />
+                    )}
+                  </Shelf>
+                ) : null}
+
+                {show === 'all' || show === 'place' ? (
+                  <Shelf
+                    title="Places"
+                    note={places.length ? `${places.length}` : ''}
+                    more={
+                      show === 'all' && places.length > cols ? () => setShow('place') : undefined
+                    }
+                  >
+                    {library.isLoading ? (
+                      <Loading cols={cols} wide />
+                    ) : places.length ? (
+                      <Grid>
+                        {(show === 'all' ? places.slice(0, cols) : places).map((x) => (
+                          <PlaceCard key={x.id} item={x} onOpen={() => open(x)} />
+                        ))}
+                      </Grid>
+                    ) : (
+                      <Invite
+                        title="Draw a place"
+                        line="A room, a street, a landscape: every scene set there looks like the same place."
+                        act="New place"
+                        onAct={() => make('place')}
+                      />
+                    )}
+                  </Shelf>
+                ) : null}
+
+                {show === 'all' || show === 'look' ? (
+                  <Shelf title="Your look" note="Every new video starts with it">
+                    <Look s={s} />
+                  </Shelf>
+                ) : null}
+
+                {show === 'all' || show === 'sound' ? (
+                  <Shelf
+                    title="Sounds"
+                    note={music.length ? 'Music made in Voice' : ''}
+                    act={
+                      <button type="button" className="lx-more" onClick={() => s.go('voice')}>
+                        Make music
+                      </button>
+                    }
+                  >
+                    <Sounds tracks={music} loading={tracks.isLoading} />
+                  </Shelf>
+                ) : null}
+
+                {show === 'all' || show === 'video' ? (
+                  <Shelf
+                    title="Videos"
+                    note={media.length ? 'Uploaded for your tasks · hover to play' : ''}
+                    more={
+                      show === 'all' && media.length > cols ? () => setShow('video') : undefined
+                    }
+                  >
+                    {projects.isLoading ? (
+                      <Loading cols={cols} />
+                    ) : media.length ? (
+                      <Grid>
+                        {(show === 'all' ? media.slice(0, cols) : media).map((m) => (
+                          <VideoCard key={m.asset} m={m} s={s} />
+                        ))}
+                      </Grid>
+                    ) : (
+                      <Invite
+                        title="No uploads yet"
+                        line="Every video you upload for a task is kept here, ready to use again."
+                        act="Start a video"
+                        onAct={() => s.go('home')}
+                      />
+                    )}
+                  </Shelf>
+                ) : null}
+              </>
+            )}
+          </div>
+        </div>
       </div>
 
       <Side opened={opened} items={items} onClose={() => setOpened(null)} onOpen={setOpened} />
     </PlayerProvider>
-  )
-}
-
-/* ------------------------------------------------------------------ layout */
-
-/** Cards a row holds at this width, so a shelf is one full row. Kept in step with the CSS. */
-function useCols(): number {
-  const pick = () =>
-    matchMedia('(max-width: 640px)').matches
-      ? 2
-      : matchMedia('(max-width: 1000px)').matches
-        ? 3
-        : matchMedia('(max-width: 1280px)').matches
-          ? 4
-          : 6
-  const [n, setN] = useState(pick)
-  useEffect(() => {
-    const again = () => setN(pick())
-    addEventListener('resize', again)
-    return () => removeEventListener('resize', again)
-  }, [])
-  return n
-}
-
-function Shelf({
-  title,
-  note,
-  more,
-  act,
-  children,
-}: {
-  title: string
-  note?: string
-  more?: () => void
-  act?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="lx-shelf" aria-label={title}>
-      <div className="lx-sh">
-        <h2>{title}</h2>
-        {note ? <small>{note}</small> : null}
-        <span className="lx-sp" />
-        {act}
-        {more ? (
-          <button type="button" className="lx-more" onClick={more}>
-            See all
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
-          </button>
-        ) : null}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-const Grid = ({ children }: { children: ReactNode }) => <div className="lx-grid">{children}</div>
-
-function Loading({ cols, wide }: { cols: number; wide?: boolean }) {
-  return (
-    <div className="lx-grid">
-      {Array.from({ length: cols }, (_, i) => (
-        <Skeleton key={i} className={`lx-skel${wide ? ' wide' : ''}`} />
-      ))}
-    </div>
-  )
-}
-
-/** An empty shelf is one quiet line and its one action, never a row of empty boxes. */
-function Invite({
-  title,
-  line,
-  act,
-  onAct,
-}: {
-  title: string
-  line: string
-  act: string
-  onAct: () => void
-}) {
-  return (
-    <div className="lx-invite">
-      <span>
-        <b>{title}</b>
-        <small>{line}</small>
-      </span>
-      <button type="button" className="ui-chip" onClick={onAct}>
-        {act}
-      </button>
-    </div>
   )
 }
 
@@ -427,6 +389,7 @@ function NewMenu({ s, onMake }: { s: Studio; onMake: (kind: Kind) => void }) {
   const ITEMS: [string, string, () => void][] = [
     ['Character', 'From words or your photo, drawn in 3 views', () => onMake('person')],
     ['Place', 'A room, a street, a landscape', () => onMake('place')],
+    ['Series', 'A format, its cast and voice, for every episode', () => s.go('series')],
     ['Music', 'Made in Voice, kept here', () => s.go('voice')],
     ['A video', 'Upload one to subtitle, dub or clip', () => s.go('home')],
   ]
@@ -1040,7 +1003,9 @@ function Found({
   places,
   media,
   music,
+  shows,
   onOpen,
+  onKit,
 }: {
   q: string
   s: Studio
@@ -1048,20 +1013,25 @@ function Found({
   places: LibraryItemOut[]
   media: Source[]
   music: Tracks
+  shows: ShowOut[]
   onOpen: (x: LibraryItemOut) => void
+  onKit: (id: string) => void
 }) {
   const hit = (x: LibraryItemOut) => matches(q, x.name, x.description, lookName(x))
   const p = people.filter(hit)
   const pl = places.filter(hit)
   const v = media.filter((m) => matches(q, m.title))
   const t = music.filter((m) => matches(q, m.prompt))
-  const n = p.length + pl.length + v.length + t.length
+  const k = shows.filter((x) => matches(q, x.name, x.latest))
+  const n = p.length + pl.length + v.length + t.length + k.length
   if (!n) {
     return (
       <div className="lx-invite lx-found">
         <span>
           <b>Nothing called “{q}”</b>
-          <small>Names, descriptions, looks, video titles and music are all searched.</small>
+          <small>
+            Names, descriptions, looks, series, video titles and music are all searched.
+          </small>
         </span>
       </div>
     )
@@ -1071,6 +1041,20 @@ function Found({
       <p className="lx-count">
         <b>{n}</b> found for “{q}”
       </p>
+      {k.length ? (
+        <Shelf title="Series" note={`${k.length}`}>
+          <Grid>
+            {k.map((x) => (
+              <KitCard
+                key={x.id}
+                show={x}
+                items={[...people, ...places]}
+                onOpen={() => onKit(x.id)}
+              />
+            ))}
+          </Grid>
+        </Shelf>
+      ) : null}
       {p.length ? (
         <Shelf title="Cast" note={`${p.length}`}>
           <Grid>

@@ -913,6 +913,265 @@
   min-width: 200px;
 }
 
+/* ---------------------------------------------- series kits: rail and kit */
+
+/* With a series, the rail at the side and the page beside it. */
+.lv .lx-kb {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 26px;
+}
+.lv .lx-kb .lx-shows {
+  margin-top: 0;
+}
+.lv .lx-main {
+  min-width: 0;
+}
+.lv .lx-rail {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lv .lx-rail-kick {
+  flex: none;
+  margin: 14px 0 6px 12px;
+}
+.lv .lx-ri {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 16px;
+  text-align: left;
+  transition: background 0.2s;
+}
+.lv .lx-ri:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .lx-ri[aria-current='true'] {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lx-ri-st {
+  display: flex;
+  flex: none;
+  width: 58px;
+}
+.lv .lx-ri-st img {
+  width: 28px;
+  height: 28px;
+  margin-right: -13px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 14%;
+  background: #1b1c22;
+  box-shadow: 0 0 0 2px #16171c;
+}
+.lv .lx-ri-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-2);
+}
+.lv .lx-ri-dot svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .lx-ri-t {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lv .lx-ri-t b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .lx-ri-t small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* A kit: who is in it, standing together over its latest episode. */
+.lv .lx-kit {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 21 / 9;
+  border-radius: 24px;
+  background: #0b0c10;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lx-kit-skel {
+  display: block;
+  aspect-ratio: 21 / 9;
+  border-radius: 24px;
+}
+.lv .lx-kit .lx-kit-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.42);
+}
+.lv .lx-kit::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(8, 9, 12, 0.92) 0%, rgba(8, 9, 12, 0.55) 38%, transparent 70%),
+    linear-gradient(0deg, rgba(8, 9, 12, 0.8), transparent 40%);
+  pointer-events: none;
+}
+.lv .lx-kit-line {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 16px;
+  left: 38%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2.4%;
+  padding: 0 3%;
+}
+.lv .lx-fig {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 21%;
+  min-width: 0;
+}
+.lv .lx-fig:disabled {
+  cursor: default;
+}
+.lv .lx-fig-pic {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  background: #15161c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  transition: box-shadow 0.25s;
+}
+.lv .lx-fig:not(:disabled):hover .lx-fig-pic,
+.lv .lx-fig:focus-visible .lx-fig-pic {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+.lv .lx-fig-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.lv .lx-fig-name {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+.lv .lx-kit-x {
+  position: absolute;
+  z-index: 3;
+  top: 28px;
+  bottom: 28px;
+  left: 30px;
+  display: flex;
+  flex-direction: column;
+  max-width: 34%;
+}
+.lv .lx-kit-x[data-alone] {
+  max-width: 60%;
+}
+.lv .lx-kit-x .lx-kick {
+  flex: none;
+}
+.lv .lx-kit-x h2 {
+  margin: 8px 0 6px;
+  font-size: clamp(24px, 1.6vw + 10px, 34px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lv .lx-kit-x p {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lv .lx-kit-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+}
+.lv .lx-kit + .lx-shelf {
+  margin-top: 34px;
+}
+.lv .lx-card:disabled {
+  cursor: default;
+}
+.lv .lx-fr img.lx-dim {
+  filter: brightness(0.5) saturate(0.7);
+}
+
+/* How a series is told: its pictures said once, then the voice, language and subtitles. */
+.lv .lx-told {
+  padding: 20px 22px;
+  border-radius: 22px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lx-told-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lv .lx-told-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.lv .lx-told-v b {
+  font-size: 15px;
+  font-weight: 560;
+}
+.lv .lx-told-v small,
+.lv .lx-told-foot small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lx-told-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin-top: 16px;
+}
+.lv .lx-told-foot .lx-problem {
+  margin-top: 0;
+}
+
 /* ------------------------------------------------------------- narrower */
 
 @media (max-width: 1280px) {
@@ -923,6 +1182,67 @@
 @media (max-width: 1000px) {
   .lv .lx-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* The rail becomes a row across the top. */
+  .lv .lx-kb {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .lv .lx-rail {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    margin: 0 -4px;
+    padding: 0 4px 4px;
+    scrollbar-width: none;
+  }
+  .lv .lx-rail-kick {
+    display: none;
+  }
+  .lv .lx-ri {
+    flex: none;
+    width: auto;
+    max-width: 240px;
+  }
+  /* The kit stacks: who is in it, then its name and what to do, as tall as they need. */
+  .lv .lx-kit {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    aspect-ratio: auto;
+    padding: 24px;
+  }
+  .lv .lx-kit-skel {
+    aspect-ratio: 16 / 10;
+  }
+  .lv .lx-kit::before {
+    background: linear-gradient(
+      0deg,
+      rgba(8, 9, 12, 0.95) 0%,
+      rgba(8, 9, 12, 0.6) 48%,
+      rgba(8, 9, 12, 0.15) 100%
+    );
+  }
+  .lv .lx-kit-line,
+  .lv .lx-kit-x,
+  .lv .lx-kit-x[data-alone] {
+    position: relative;
+    inset: auto;
+    max-width: none;
+  }
+  .lv .lx-kit-line {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0;
+  }
+  .lv .lx-fig {
+    width: min(22%, 150px);
+  }
+  .lv .lx-kit-acts {
+    margin-top: 16px;
+  }
+  .lv .sr-told {
+    grid-template-columns: minmax(0, 1fr);
   }
   .lv .lx-look {
     grid-template-columns: 190px minmax(0, 1fr);
@@ -935,6 +1255,30 @@
 @media (max-width: 640px) {
   .lv .lx-hello {
     margin-top: 24px;
+  }
+  /* On a phone the rail is names only, so several fit across. */
+  .lv .lx-ri {
+    gap: 8px;
+    padding: 8px 12px 8px 8px;
+  }
+  .lv .lx-ri-st {
+    width: auto;
+    padding-right: 13px;
+  }
+  .lv .lx-ri-st:has(.lx-ri-dot) {
+    padding-right: 0;
+  }
+  .lv .lx-ri-t small {
+    display: none;
+  }
+  .lv .lx-kit {
+    padding: 18px;
+  }
+  .lv .lx-fig {
+    width: 23%;
+  }
+  .lv .lx-told {
+    padding: 16px;
   }
   .lv .lx-find {
     padding-left: 16px;
