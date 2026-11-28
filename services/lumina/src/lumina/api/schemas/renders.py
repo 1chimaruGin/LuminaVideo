@@ -135,6 +135,8 @@ class FramingOut(BaseModel):
     bottom_none: bool = False
     #: The picture behind the footage when `background` is "image" — an asset's id, or "".
     background_image: str = ""
+    #: The background picture stretched rather than cropped (`ffmpeg.Framing.image_stretch`).
+    image_stretch: bool = False
 
 
 class BlurOut(BaseModel):

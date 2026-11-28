@@ -50,6 +50,8 @@ export type Framing = {
   bottom_none: boolean
   /** The picture behind the footage when `background` is 'image': an upload's id. */
   background_image: string | null
+  /** Stretched to the space it fills rather than cropped to cover it, centred. */
+  image_stretch: boolean
 }
 export const FITTED: Framing = {
   x: 0.5,
@@ -76,6 +78,7 @@ export const FITTED: Framing = {
   top_none: false,
   bottom_none: false,
   background_image: null,
+  image_stretch: false,
 }
 
 /** The picture behind the footage, when that is the background and one was chosen. */

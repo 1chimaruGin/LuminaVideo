@@ -35,6 +35,7 @@ import {
   useFonts,
   useLanguages,
   useProject,
+  useProjects,
   useQuiet,
   useRecipes,
   useStickerCatalogue,
@@ -43,6 +44,7 @@ import {
   useVoices,
 } from '../../api/queries'
 import { assetUrl } from '../../api/client'
+import { usedImages } from '../images'
 import { Arriving } from '../../features/make/Arriving'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
 import { SHAPES, shapeOf, shapeWord } from '../data'
@@ -86,7 +88,6 @@ import {
   Now,
   STEP_NAME,
   type Step,
-  StickerLane,
   Timeline,
   placementOf,
 } from './captions/Timeline'
@@ -139,7 +140,6 @@ import {
   StickerPanel,
   TextLayers,
   languageName,
-  stickerKindName,
   type PictureSlot,
 } from './captions/panels'
 
@@ -787,6 +787,10 @@ export function Captions({ s }: { s: Studio }) {
   }>({ which: null, problem: null, at: null })
   const controlsNow = useRef(framingControls)
   controlsNow.current = framingControls
+  //: The images already in the creator's videos, newest first, for the Background to offer
+  //: again — the project list is the one the rest of the studio already holds.
+  const allProjects = useProjects()
+  const yourImages = useMemo(() => usedImages(allProjects.data ?? []).map((i) => i.asset), [allProjects.data])
   const onPanelFile = (which: PictureSlot, file: File) => {
     setPanelUp({ which, problem: null, at: null })
     panelUpload.mutateAsync(file).then(
@@ -796,29 +800,29 @@ export function Captions({ s }: { s: Studio }) {
         setPanelUp({ which: null, problem: null, at: null })
       },
       () =>
-        setPanelUp({ which: null, problem: 'That picture could not be added. Try a PNG or JPEG.', at: which }),
+        setPanelUp({ which: null, problem: 'That image could not be added. Try a PNG or JPEG.', at: which }),
     )
   }
   //: A function, called in the markup: `framingOn` is defined further down.
   const panelsOver = () =>
     panels ? (
-    <>
-      {(['top', 'bottom'] as const).map((which) => (
-        <canvas
-          key={which}
-          ref={panels[which].canvas}
-          className="ed-panel"
-          data-panel={which}
-          data-framing={framingOn || undefined}
-          title={framingOn ? 'Drag to choose what this panel shows · scroll to zoom' : undefined}
-          onPointerDown={grabPanel(which, panels[which].ratio)}
-          style={panels[which].style}
-        />
-      ))}
-    </>
-  ) : null
+      <>
+        {(['top', 'bottom'] as const).map((which) => (
+          <canvas
+            key={which}
+            ref={panels[which].canvas}
+            className="ed-panel"
+            data-panel={which}
+            data-framing={framingOn || undefined}
+            title={framingOn ? 'Drag to choose what this panel shows · scroll to zoom' : undefined}
+            onPointerDown={grabPanel(which, panels[which].ratio)}
+            style={panels[which].style}
+          />
+        ))}
+      </>
+    ) : null
   //: The background picture, when that is the background: covering the frame — the middle
-  //: band with three panels — centred and never mirrored, as the export lays it.
+  //: band with three panels — cropped or stretched, never mirrored, as the export lays it.
   const behindPicture = box ? backgroundPicture(frame) : null
   const cardBehind = (
     <>
@@ -826,7 +830,13 @@ export function Captions({ s }: { s: Studio }) {
         <span
           className="ed-backdrop ed-backdrop-picture"
           aria-hidden
-          style={{ ...backdropStyle, transform: undefined, backgroundImage: `url("${assetUrl(behindPicture)}")` }}
+          style={{
+            ...backdropStyle,
+            transform: undefined,
+            backgroundImage: `url("${assetUrl(behindPicture)}")`,
+            //: Cropped to cover, or stretched to the band — `_fitted` on the server.
+            backgroundSize: frame.image_stretch ? '100% 100%' : 'cover',
+          }}
         />
       ) : null}
       {card.glow ? (
@@ -2291,6 +2301,8 @@ export function Captions({ s }: { s: Studio }) {
                           panelUploading: panelUp.which,
                           panelProblem: panelUp.problem,
                           panelProblemAt: panelUp.at,
+                          yourImages,
+                          imageUrl: assetUrl,
                         }
                       }
                       exact={Math.abs(filled - 1) < 0.01}
@@ -2482,35 +2494,8 @@ export function Captions({ s }: { s: Studio }) {
                       </button>
                     ),
                   },
-                  //: Only once there is a sticker: a lane on every video for a thing most never
-                  //: use took a row from the captions. The rail's Stickers is how one is added.
-                  ...(stickers.length
-                    ? [
-                        {
-                          id: 'stickers',
-                          label: 'Stickers',
-                          title: 'Stickers on the video',
-                          onLabel: () => goTo('sticker'),
-                          node: (
-                            <StickerLane
-                              stickers={stickers}
-                              nameOf={(l) => {
-                                const st = stickerOf.get(l.sticker)
-                                return st ? stickerKindName(st.kind) : 'Sticker'
-                              }}
-                              total={duration}
-                              chosen={chosenSticker}
-                              onChoose={(id) => {
-                                setChosenSticker(id)
-                                pickOnPicture('sticker')
-                              }}
-                              onSeek={seek}
-                              onTime={(id, start_ms, end_ms) => patchSticker(id, { start_ms, end_ms })}
-                            />
-                          ),
-                        },
-                      ]
-                    : []),
+                  //: No lane for stickers: timed in their panel, as text layers are — a bar per
+                  //: sticker made a 4-second sticker a speck on a long video's timeline.
                 ]}
               />
               <span className="ed2-mini-clock">

@@ -22,6 +22,7 @@ import {
   middleBand,
   panelPictures,
   pictureRect,
+  pictureStretched,
   sidePanels,
   stickerMoment,
   stickerOn,
@@ -158,6 +159,15 @@ describe('framePictures', () => {
     expect(framePictures(plan({ framing: f }))).toEqual([a])
     expect(behindPicture(plan({ framing: f }))).toBe(a)
     expect(framePictures(plan({ framing: { ...f, background: 'blur' } }))).toEqual([])
+  })
+
+  it('fetches nothing once the picture is taken off, and is stretched only when asked', () => {
+    //: The server's "" for no picture (`FramingOut`).
+    const f = { ...plan().framing, background: 'image', background_image: '' }
+    expect(framePictures(plan({ framing: f }))).toEqual([])
+    expect(behindPicture(plan({ framing: f }))).toBeNull()
+    expect(pictureStretched(plan({ framing: { ...f, image_stretch: true } }))).toBe(true)
+    expect(pictureStretched(plan())).toBe(false)
   })
 
   it('fetches a picture used twice once', () => {

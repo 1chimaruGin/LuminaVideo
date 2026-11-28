@@ -75,7 +75,10 @@ export function controlsFor(frame: Framing, filled: number, set: (next: Framing)
       set(
         b === 'blur' || b === 'image' ? { ...frame, background: b } : { ...frame, background: 'color', color: colour },
       ),
+    //: A picture chosen, or taken off — the Image tab stays open to choose another.
     onBackgroundImage: (background_image) => set({ ...frame, background: 'image', background_image }),
+    imageStretch: frame.image_stretch,
+    onImageStretch: (image_stretch) => set({ ...frame, background: 'image', image_stretch }),
     onColour: (color) => set({ ...frame, background: 'color', color }),
     onBlur: (blur) => set({ ...frame, background: 'blur', blur }),
     onDim: (dim) => set({ ...frame, background: 'blur', dim }),
@@ -339,6 +342,9 @@ function usePanelBand(which: 'top' | 'bottom', { frame, natural, ratio, source, 
     setPicture(null)
     if (!image) return
     const img = new Image()
+    //: In CORS mode with the session, as the browser's export fetches it: one cached copy
+    //: fits both, and the canvas stays readable.
+    img.crossOrigin = 'use-credentials'
     img.onload = () => setPicture(img)
     img.src = urlOf(image)
     return () => {
@@ -382,7 +388,10 @@ function usePanelBand(which: 'top' | 'bottom', { frame, natural, ratio, source, 
       ctx.drawImage(el, l, t, w, h)
     }
     return drawnWith(el, draw)
-  }, [frame.panels, frame.flip, empty, image, picture, shown, ratio, side, x, y, zoom, sourceKey])
+    //: `natural` too: the canvas is only there once the footage's shape is known, and a
+    //: picture from the cache was ready before it — drawn onto no canvas, the panel stayed
+    //: blank after a reload.
+  }, [frame.panels, frame.flip, empty, image, picture, shown, natural, ratio, side, x, y, zoom, sourceKey])
   //: An empty panel has nothing to drag.
   return { canvas, ratio: empty ? null : shown }
 }

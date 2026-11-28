@@ -4,7 +4,6 @@ import type { StickerLayerIn, StickerOut } from '@lumina/client'
 
 import {
   clampStickerSize,
-  laneRows,
   newSticker,
   stickerClock,
   stickerDrawn,
@@ -96,21 +95,5 @@ describe('a new sticker', () => {
 
   it('each one a step above the last', () => {
     expect(newSticker(bar, 1, '9:16', 0, 60_000).at?.['9:16']?.y).toBeCloseTo(0.65)
-  })
-})
-
-describe('the timeline lane', () => {
-  it('stacks bars that overlap in time, and keeps those that follow on one row', () => {
-    const { row, rows } = laneRows(
-      [
-        placed({ id: 'a', start_ms: 0, end_ms: 4000 }),
-        placed({ id: 'b', start_ms: 2000, end_ms: 6000 }),
-        placed({ id: 'c', start_ms: 4000, end_ms: 8000 }),
-        placed({ id: 'd', start_ms: 6000, end_ms: null }),
-      ],
-      60_000,
-    )
-    expect(rows).toBe(2)
-    expect([row.get('a'), row.get('b'), row.get('c'), row.get('d')]).toEqual([0, 1, 0, 1])
   })
 })

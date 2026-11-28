@@ -63,6 +63,9 @@ export function useEditing(
             f.background === 'blur' || f.background === 'color' || f.background === 'image' ? f.background : 'black',
           //: The picture behind the footage when the background is one — an upload.
           background_image: f.background_image || null,
+          //: A frame over the whole video — an upload.
+          //: The background picture stretched rather than cropped.
+          image_stretch: f.image_stretch === true,
           color: /^#[0-9a-fA-F]{6}$/.test(f.color ?? '') ? f.color : '#000000',
           //: How blurred the backdrop is, 0–100; 40 is the one blur there was before.
           blur: Math.min(100, Math.max(0, Math.round(f.blur ?? 40))),

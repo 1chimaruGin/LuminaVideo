@@ -34,6 +34,7 @@ import {
   markRect,
   behindPicture,
   framePictures,
+  pictureStretched,
   middleBand,
   pictureRect,
   sidePanels,
@@ -231,6 +232,14 @@ async function makeInto(
   }
   const behind = behindPicture(plan)
   const behindImage = behind ? (panelImages.get(behind) ?? null) : null
+  /** The background picture drawn into `at`: stretched to it, or its middle cropped to cover
+   *  it — the server's `_fitted`. */
+  const stretched = pictureStretched(plan)
+  const fitted = (c: OffscreenCanvasRenderingContext2D, image: ImageBitmap, at: Rect) => {
+    if (stretched) return c.drawImage(image, at.x, at.y, at.w, at.h)
+    const crop = coverCrop(image.width, image.height, at.w, at.h)
+    c.drawImage(image, crop.x, crop.y, crop.w, crop.h, at.x, at.y, at.w, at.h)
+  }
   const pictureSizes = {
     top: sizeOf(plan.framing.top_image || null),
     bottom: sizeOf(plan.framing.bottom_image || null),
@@ -276,12 +285,11 @@ async function makeInto(
             ctx.drawImage(blurred, middle.x, middle.y, middle.w, middle.h)
             ctx.restore()
           } else if (behindImage) {
-            //: The background picture covering the middle band, centred, on black, never
-            //: mirrored — `place`'s `movie` cover.
-            const c = coverCrop(behindImage.width, behindImage.height, middle.w, middle.h)
+            //: The background picture in the middle band, cropped to cover it or stretched,
+            //: on black, never mirrored — `place`'s `movie`, `_fitted`.
             ctx.fillStyle = '#000000'
             ctx.fillRect(middle.x, middle.y, middle.w, middle.h)
-            ctx.drawImage(behindImage, c.x, c.y, c.w, c.h, middle.x, middle.y, middle.w, middle.h)
+            fitted(ctx, behindImage, middle)
           }
           const r = pictureRect(plan, sw, sh)
           /** The upload at `at`, mirrored about its own middle if it is, with its blur regions

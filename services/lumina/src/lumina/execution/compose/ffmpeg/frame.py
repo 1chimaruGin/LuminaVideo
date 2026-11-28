@@ -146,9 +146,11 @@ class Framing:
     #: room for text over it rather than more of the footage.
     top_none: bool = False
     bottom_none: bool = False
-    #: The picture behind the footage when `background` is "image": an upload's id, covering
-    #: the frame, centred, never mirrored or darkened.
+    #: The background picture when `background` is "image": an upload's id, behind the
+    #: footage, never mirrored or darkened.
     background_image: str = ""
+    #: Stretched to the space it fills, rather than cropped to cover it, centred.
+    image_stretch: bool = False
     #: Where those pictures were fetched to for this render (`with_files`); never stored.
     top_file: str = ""
     bottom_file: str = ""
@@ -221,10 +223,14 @@ class Framing:
             top_none=raw.get("top_none") is True,
             bottom_none=raw.get("bottom_none") is True,
             background_image=_asset_id(raw.get("background_image")),
+            image_stretch=raw.get("image_stretch") is True,
         )
 
     def with_files(
-        self, top: Path | None, bottom: Path | None, background: Path | None = None
+        self,
+        top: Path | None = None,
+        bottom: Path | None = None,
+        background: Path | None = None,
     ) -> Framing:
         """This framing with its pictures — the side panels', the background's — where they
         were fetched to. A path a filter graph cannot name plainly is refused rather than
@@ -475,6 +481,17 @@ def _panels(size: Size, f: Framing) -> str:
     )
 
 
+def _fitted(f: Framing, size: Size) -> str:
+    """The background picture made `size`: stretched to it, or cropped to cover it, centred
+    (`Framing.image_stretch`)."""
+    if f.image_stretch:
+        return f"scale={size.w}:{size.h},setsar=1"
+    cover = f"max({size.w}/iw,{size.h}/ih)"
+    return (
+        f"scale=w='ceil(iw*{cover}/2)*2':h='ceil(ih*{cover}/2)*2',crop={size.w}:{size.h},setsar=1"
+    )
+
+
 def place(
     size: Size, framing: Framing | None = None, pre: str = "", *, card: Size | None = None
 ) -> str:
@@ -519,14 +536,11 @@ def place(
             f"{blurred}{dimmed}scale={w}:{h}[fr_bg];"
         )
     elif f.background == "image" and f.background_file:
-        #: The creator's picture covering the frame, centred, laid on a frame made from the
-        #: footage so the footage keeps the time: one frame of a still, repeated for every one
-        #: of the video's. Its clear parts are black.
-        cover = f"max({w}/iw,{h}/ih)"
+        #: The creator's picture behind the footage, cropped to cover the frame or stretched
+        #: to it, laid on a frame made from the footage so the footage keeps the time: one
+        #: frame of a still, repeated for every one of the video's. Its clear parts are black.
         backdrop = (
-            f"movie={f.background_file},"
-            f"scale=w='ceil(iw*{cover}/2)*2':h='ceil(ih*{cover}/2)*2',crop={w}:{h},"
-            "setsar=1,format=yuv420p[fr_bi];"
+            f"movie={f.background_file},{_fitted(f, size)},format=yuv420p[fr_bi];"
             f"[fr_b]scale={w}:{h},setsar=1,drawbox=c=black:t=fill,format=yuv420p[fr_bk];"
             "[fr_bk][fr_bi]overlay=0:0:eof_action=repeat[fr_bg];"
         )

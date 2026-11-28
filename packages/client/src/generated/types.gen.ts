@@ -647,6 +647,7 @@ export type FramingIn = {
     top_none?: boolean;
     bottom_none?: boolean;
     background_image?: string | null;
+    image_stretch?: boolean;
 };
 
 /**
@@ -677,6 +678,7 @@ export type FramingOut = {
     top_none?: boolean;
     bottom_none?: boolean;
     background_image?: string;
+    image_stretch?: boolean;
 };
 
 /**

@@ -96,6 +96,9 @@ export function framePictures(plan: Plan): string[] {
   return [...new Set([...panelPictures(plan), ...(behind ? [behind] : [])])]
 }
 
+/** Whether the background picture is stretched to its space rather than cropped to cover it. */
+export const pictureStretched = (plan: Plan): boolean => framingOf(plan).image_stretch === true
+
 /** The background picture, as its asset's id, when that is the background. */
 export const behindPicture = (plan: Plan): string | null => backgroundPicture(framingOf(plan))
 

@@ -96,9 +96,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 picture_files[at] = work / f"picture-{at}"
                 await ctx.assets.save_to(uuid.UUID(picture_id), picture_files[at])
             framing = framing.with_files(
-                picture_files.get("top"),
-                picture_files.get("bottom"),
-                picture_files.get("background"),
+                top=picture_files.get("top"),
+                bottom=picture_files.get("bottom"),
+                background=picture_files.get("background"),
             )
         clips: list[Path] = []
         #: An edited video's picture, cut in the final pass; its sound is then `clips`.

@@ -1,6 +1,34 @@
 {
   "stickers": [
     {
+      "key": "like-comment-share/blue",
+      "file": "like-comment-share/blue.png",
+      "animated": false,
+      "duration_ms": 0,
+      "width": 720,
+      "height": 206,
+      "box": [
+        18,
+        18,
+        684,
+        168
+      ]
+    },
+    {
+      "key": "like-comment-share/red",
+      "file": "like-comment-share/red.png",
+      "animated": false,
+      "duration_ms": 0,
+      "width": 720,
+      "height": 215,
+      "box": [
+        16,
+        16,
+        688,
+        184
+      ]
+    },
+    {
       "key": "like-comment-subscribe-bell/bar",
       "file": "like-comment-subscribe-bell/bar.webm",
       "animated": true,
@@ -12,6 +40,20 @@
         126,
         588,
         108
+      ]
+    },
+    {
+      "key": "like-love/3d",
+      "file": "like-love/3d.png",
+      "animated": false,
+      "duration_ms": 0,
+      "width": 718,
+      "height": 720,
+      "box": [
+        18,
+        18,
+        680,
+        686
       ]
     },
     {

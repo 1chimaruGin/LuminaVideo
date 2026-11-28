@@ -239,6 +239,31 @@ async def test_a_picture_background_fills_the_bands_unmirrored(tmp_path: Path) -
 
 
 @needs_ffmpeg
+async def test_a_background_picture_is_stretched_or_cropped(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    picture = tmp_path / "picture-background"
+    #: Wide, green on the left and white on the right: cropped to a tall frame, its middle
+    #: — the seam — is what shows; stretched, both halves do.
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "color=c=0x00ff00:s=100x50:d=0.04",
+        "-f", "lavfi", "-i", "color=c=white:s=100x50:d=0.04",
+        "-filter_complex", "[0:v][1:v]hstack=inputs=2",
+        "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", str(picture),
+    )  # fmt: skip
+    base = {"background": "image", "background_image": "0f5c2a8e-4b1d-4c3e-9a77-1d2e3f405162"}
+    stretched = Framing.of({**base, "image_stretch": True}).with_files(background=picture)
+    out = await _cut(source, tmp_path / "stretched.mp4", stretched)
+    r, g, b = await _pixel(out, 5, 6)
+    assert g > 150 and r < 100 and b < 100, "stretched: the left half at the left edge"
+    assert min(await _pixel(out, OUT.w - 5, 6)) > 200, "and the right at the right"
+    cropped = Framing.of(base).with_files(background=picture)
+    out = await _cut(source, tmp_path / "cropped.mp4", cropped)
+    r, g, b = await _pixel(out, 5, 6)
+    assert g > 150 and r < 100 and b < 100, "cropped: the middle's left side"
+    assert min(await _pixel(out, OUT.w - 5, 6)) > 200, "and its right"
+
+
+@needs_ffmpeg
 async def test_a_side_panel_with_nothing_is_the_background_colour(tmp_path: Path) -> None:
     source = await _split_source(tmp_path / "src.mp4")
     f = replace(PANELS, background="color", color="#00ff00", top_none=True)

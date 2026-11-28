@@ -46,3 +46,6 @@ and each file in it as one of its styles, so a new style is a new file — no co
 
 | File | Source | Licence |
 |---|---|---|
+| `like-comment-share/red.png` | Downloaded by the owner as "Like comment share icon transparent png.jpeg"; background cut out and enlarged | Not recorded — to check |
+| `like-comment-share/blue.png` | Downloaded by the owner as "Facebook Social Media Icon Facebook Logo, Facebook Icons, Social Icons…"; background cut out and enlarged | Not recorded — to check. **Facebook's button art**: added on the owner's decision (28 November 2026) despite the rule above |
+| `like-love/3d.png` | Downloaded by the owner as "Mídia Social 3d Como Com Coração PNG…" (a free-download PNG site); background cut out and enlarged | Not recorded — to check. **Facebook's reaction art**: added on the owner's decision (28 November 2026) despite the rule above |

@@ -69,8 +69,9 @@ test('a subscribe sticker is added, shown, moved, set to play once, kept, and re
     .poll(async () => (await project()).stickers?.layers[0]?.loop, { message: 'play-once is saved' })
     .toBe(false)
 
-  //: Its bar on the timeline, under the other lanes.
-  await expect(page.locator('.ed2-sticker')).toHaveCount(1)
+  //: No lane of its own on the timeline: timed in its panel, as text is.
+  await expect(page.locator('.ed2-lane[data-lane="stickers"]')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Timeline' }).getByText('Stickers', { exact: true })).toHaveCount(0)
 
   await page.reload()
   await expect(onPicture).toBeVisible()
@@ -82,6 +83,5 @@ test('a subscribe sticker is added, shown, moved, set to play once, kept, and re
     .poll(async () => (await project()).stickers?.layers.length ?? 0, { message: 'it is removed' })
     .toBe(0)
   await expect(onPicture).toHaveCount(0)
-  await expect(page.locator('.ed2-sticker')).toHaveCount(0)
   await ctx.dispose()
 })

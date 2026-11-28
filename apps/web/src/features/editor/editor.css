@@ -436,6 +436,37 @@
   background-position: center;
   background-repeat: no-repeat;
 }
+/* The creator's images, to put behind the video again: small, whole, the one in use ringed. */
+.lv .ed2-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.lv .ed2-image-row button {
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.lv .ed2-image-row button[aria-pressed='true'] {
+  border-color: var(--ed2-gold);
+  box-shadow: 0 0 0 1px var(--ed2-gold);
+}
+.lv .ed2-image-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .ed2-image-row img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
 /* Choosing the background picture, as a button would. */
 .lv .ed2-bg-pick {
   cursor: pointer;
@@ -842,56 +873,6 @@
   position: absolute;
   max-width: none;
 }
-/* On the timeline: one bar per sticker, in the stickers' own colour. */
-.lv .ed2-sticker {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  display: flex;
-  align-items: center;
-  min-width: 6px;
-  box-sizing: border-box;
-  padding: 0 8px;
-  border-radius: 7px;
-  border: 1px solid rgba(240, 132, 196, 0.35);
-  background: rgba(240, 132, 196, 0.14);
-  font: 500 10.5px/18px var(--ui);
-  color: #f084c4;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: none;
-}
-.lv .ed2-sticker:hover {
-  background: rgba(240, 132, 196, 0.2);
-}
-.lv .ed2-sticker[data-chosen='true'],
-.lv .ed2-sticker[data-dragging] {
-  border-color: #f084c4;
-  background: rgba(240, 132, 196, 0.26);
-  z-index: 3;
-}
-.lv .ed2-sticker em {
-  position: relative;
-  font-style: normal;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-.lv .ed2-sticker .ed-edge {
-  z-index: 1;
-}
-.lv .ed2-sticker:hover .ed-edge::after,
-.lv .ed2-sticker[data-dragging] .ed-edge::after {
-  content: '';
-  position: absolute;
-  inset-block: 3px;
-  inset-inline-start: 4px;
-  width: 2px;
-  border-radius: 1px;
-  background: #f084c4;
-}
-
 .lv .ed-layer textarea {
   resize: vertical;
   min-height: 30px;
@@ -3577,14 +3558,6 @@
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
   position: relative;
-}
-
-/* The older stylesheet's fixed 270 px for a video with stickers would otherwise win here over
-   the measured height, its selector being the more specific. */
-@media (min-width: 761px) {
-  .lv .ed2.ed2:has(.ed2-lane[data-lane='stickers']) {
-    --ed2-time: var(--ed2-time-set, var(--ed2-time-fit, 270px));
-  }
 }
 
 .lv .ed2-grid {

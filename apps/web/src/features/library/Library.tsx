@@ -2,7 +2,7 @@
  * Library: everything a creator makes once and reuses (`research/ui/app/library.*`).
  *
  * Characters and places are drawn once and look the same in every video; Media is the videos
- * already uploaded; the Brand kit is the channel's look, which every new video starts with
+ * already uploaded; Images, the backgrounds and side-panel images put in them; the Brand kit is the channel's look, which every new video starts with
  * (it was the old "Identity kit" screen); Sounds & music holds the tracks made in Voice.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -24,6 +24,7 @@ import {
   useTextStyles,
   useUpload,
 } from '../../api/queries'
+import { usedImages, type UsedImage } from '../../app/images'
 import type { Studio } from '../../app/live'
 import { laneOfProject, openProject } from '../../app/steps'
 import { ago, formatLength } from '../../app/time'
@@ -38,11 +39,12 @@ import { languageGroups } from '../voice/voices'
 import '../voice/voice.css'
 import './library.css'
 
-type Tab = 'person' | 'place' | 'media' | 'brand' | 'sounds'
+type Tab = 'person' | 'place' | 'media' | 'images' | 'brand' | 'sounds'
 const TABS: [Tab, string][] = [
   ['person', 'Characters'],
   ['place', 'Places'],
   ['media', 'Media'],
+  ['images', 'Images'],
   ['brand', 'Brand kit'],
   ['sounds', 'Sounds & music'],
 ]
@@ -80,10 +82,12 @@ export function Library({ s }: { s: Studio }) {
 
   const items = library.data ?? []
   const media = useMemo(() => sources(projects.data ?? []), [projects.data])
+  const images = useMemo(() => usedImages(projects.data ?? []), [projects.data])
   const count: Partial<Record<Tab, number>> = {
     person: items.filter((x) => x.kind === 'person').length,
     place: items.filter((x) => x.kind === 'place').length,
     media: media.length,
+    images: images.length,
     sounds: tracks.data?.length ?? 0,
   }
   const searchable = tab !== 'brand'
@@ -150,6 +154,8 @@ export function Library({ s }: { s: Studio }) {
             />
           ) : tab === 'media' ? (
             <Media s={s} media={media} loading={projects.isLoading} find={find} />
+          ) : tab === 'images' ? (
+            <Images s={s} images={images} projects={projects.data ?? []} loading={projects.isLoading} find={find} />
           ) : tab === 'brand' ? (
             <Brand s={s} />
           ) : (
@@ -676,6 +682,83 @@ function Media({
             <span className="lx-t">
               <b>{m.title}</b>
               <small>Video · {ago(m.at)}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      {!shown.length ? <p className="lx-none">Nothing called “{find.trim()}”.</p> : null}
+    </>
+  )
+}
+
+/* ----------------------------------------------------------------- images */
+
+/**
+ * The images put in videos — backgrounds and side panels — each once, with the videos it is
+ * in. Opening one goes to the newest video that uses it; in any video's Background, "Your
+ * images" puts it there again.
+ */
+function Images({
+  s,
+  images,
+  projects,
+  loading,
+  find,
+}: {
+  s: Studio
+  images: UsedImage[]
+  projects: ProjectOut[]
+  loading: boolean
+  find: string
+}) {
+  const shown = images.filter((m) => m.projects.some((p) => matches(find, p.title)))
+  if (loading) {
+    return (
+      <div className="lx-grid lx-grid-media">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="lx-skel-card" />
+        ))}
+      </div>
+    )
+  }
+  if (!images.length) {
+    return (
+      <div className="lx-empty">
+        <b>No images yet</b>
+        <small>
+          An image you put behind a video, or in one of its side panels, is kept here — ready to use again from
+          “Your images” in any video’s Background.
+        </small>
+      </div>
+    )
+  }
+  const open = (id: string) => {
+    const p = projects.find((x) => x.id === id)
+    if (p) openProject(s, p.id, laneOfProject(p), Boolean(p.exported?.length))
+  }
+  return (
+    <>
+      <p className="lx-lede">
+        Images in your videos. Open one to go to the video it is in, or use it again from “Your images” in any
+        video’s Background.
+      </p>
+      <div className="lx-grid lx-grid-media">
+        {shown.map((m) => (
+          <button
+            key={m.asset}
+            type="button"
+            className="lx-card lx-file"
+            title={`In ${m.projects.map((p) => p.title).join(', ')}`}
+            onClick={() => open(m.projects[0]!.id)}
+          >
+            <span className="lx-pic lx-pic-sq">
+              <img className="lx-image" src={assetUrl(m.asset)} alt="" loading="lazy" draggable={false} />
+            </span>
+            <span className="lx-t">
+              <b>{m.projects[0]!.title}</b>
+              <small>
+                {m.projects.length > 1 ? `Image · in ${m.projects.length} videos` : 'Image'} · {ago(m.at)}
+              </small>
             </span>
           </button>
         ))}

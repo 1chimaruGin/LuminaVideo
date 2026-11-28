@@ -368,6 +368,10 @@
   height: 100%;
   object-fit: cover;
 }
+/* An image put in a video is shown whole: cropped, a background's own edges were lost. */
+.lv .lx-pic img.lx-image {
+  object-fit: contain;
+}
 .lv .lx-card[data-drawing] .lx-pic::after,
 .lv .lx-view[data-drawing]::after {
   content: '';

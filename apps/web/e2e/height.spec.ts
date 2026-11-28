@@ -14,8 +14,9 @@ const heightOf = (page: Page, selector: string) =>
 const zoomOf = (page: Page) =>
   page.locator('.ed-page > .ed2').evaluate((el) => (el as HTMLElement).currentCSSZoom || 1)
 
-test('in a short window the lanes scroll, so the music lane can still be reached', async ({ page }) => {
-  //: Short enough that the timeline is held to its share of the editor, under its lanes.
+test('in a short window every lane shows, the music lane included', async ({ page }) => {
+  //: The editor at its smallest (600 px, below which the page scrolls instead), where a fixed
+  //: 236 px timeline cut the music lane off once the creator's voice had a lane.
   await page.setViewportSize({ width: 1600, height: 640 })
   const { token } = await signUp(page)
   const id = await subtitled(token)
@@ -23,13 +24,19 @@ test('in a short window the lanes scroll, so the music lane can still be reached
   const lanes = page.locator('.ed2-lanes')
   const music = page.locator('.ed2-lane[data-lane="music"]')
   await expect(music).toBeAttached()
-  //: The lanes are taller than the room they have — and scroll, rather than being cut off.
-  expect(await lanes.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
-  await music.scrollIntoViewIfNeeded()
-  const box = (await lanes.boundingBox())!
-  const m = (await music.boundingBox())!
-  expect(m.y + m.height).toBeLessThanOrEqual(box.y + box.height + 1)
-  await expect(page.getByRole('region', { name: 'Timeline' }).getByText('Music', { exact: true })).toBeInViewport()
+  //: Every lane in view, the music's included, with nothing to scroll.
+  await expect
+    .poll(async () => {
+      const box = (await lanes.boundingBox())!
+      const m = (await music.boundingBox())!
+      return box.y + box.height - (m.y + m.height)
+    }, { message: 'the music lane is inside the timeline' })
+    .toBeGreaterThanOrEqual(0)
+  expect(await lanes.evaluate((el) => el.scrollTop)).toBe(0)
+  //: And the timeline inside the editor, not run past its bottom.
+  const editor = (await page.locator('.ed-page > .ed2').boundingBox())!
+  const time = (await page.locator('.ed2-time').boundingBox())!
+  expect(time.y + time.height).toBeLessThanOrEqual(editor.y + editor.height + 1)
 })
 
 test('the timeline is dragged shorter for a bigger picture, kept, and put back', async ({ page }) => {

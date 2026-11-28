@@ -209,6 +209,8 @@ class FramingIn(BaseModel):
     bottom_none: bool = False
     #: The picture behind the footage when `background` is "image" — one of the uploads.
     background_image: uuid.UUID | None = None
+    #: The background picture stretched to the space it fills rather than cropped to cover it.
+    image_stretch: bool = False
 
 
 class Spot(BaseModel):

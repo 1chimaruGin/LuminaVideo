@@ -117,6 +117,7 @@ def _framing_state(framing: ffmpeg.Framing) -> dict[str, Any]:
     sides = ("top_x", "top_y", "top_zoom", "bottom_x", "bottom_y", "bottom_zoom")
     pictures = (
         *("top_image", "bottom_image", "top_none", "bottom_none", "background_image"),
+        "image_stretch",
         *("top_file", "bottom_file", "background_file"),
     )
     for key in (*keys, *sides, *pictures):

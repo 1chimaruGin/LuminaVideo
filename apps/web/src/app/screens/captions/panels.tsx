@@ -1328,8 +1328,15 @@ export type FramingControls = {
   onFit: () => void
   onFill: () => void
   onBackground: (background: 'blur' | 'color' | 'image') => void
-  /** A picture behind the footage — which makes it the background. */
-  onBackgroundImage: (id: string) => void
+  /** A picture behind the footage — which makes it the background — or none, to take it off. */
+  onBackgroundImage: (id: string | null) => void
+  /** Images already in the creator's videos, to put here again in one press, and where each
+   *  one's thumbnail is loaded from — given by the screen, which has the projects. */
+  yourImages?: string[]
+  imageUrl?: (assetId: string) => string
+  /** The picture stretched to the space around the video rather than cropped to cover it. */
+  imageStretch: boolean
+  onImageStretch: (stretch: boolean) => void
   onColour: (colour: string) => void
   onBlur: (blur: number) => void
   onDim: (dim: number) => void
@@ -1363,7 +1370,11 @@ export type FramingControls = {
   panelProblemAt?: PictureSlot | null
 }
 
-/** Where an uploaded picture goes: a side panel, or behind the footage. */
+//: How many of the creator's images the Background offers at once: the latest used. The
+//: rest are in the Library's Images.
+const YOUR_IMAGES = 8
+
+/** Where an uploaded picture goes: a side panel, behind the footage, or over it all. */
 export type PictureSlot = 'top' | 'bottom' | 'background'
 
 /**
@@ -1402,16 +1413,16 @@ function PanelSide({ framing, which }: { framing: FramingControls; which: 'top' 
           <label
             role="radio"
             aria-checked={shows === 'picture'}
-            title={shows === 'picture' ? 'Choose another picture' : 'A picture of your own'}
+            title={shows === 'picture' ? 'Choose another image' : 'An image of your own'}
             data-busy={uploading || undefined}
           >
-            {uploading ? 'Adding…' : shows === 'picture' ? 'Picture ✎' : 'Picture'}
+            {uploading ? 'Adding…' : shows === 'picture' ? 'Image ✎' : 'Image'}
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
               hidden
               disabled={uploading || !framing.onPanelFile}
-              aria-label={`A picture for the ${which} panel`}
+              aria-label={`An image for the ${which} panel`}
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (file) framing.onPanelFile?.(which, file)
@@ -1531,6 +1542,8 @@ export function BackgroundPanel({
   //: In its original shape — or one it already is — the picture fills the frame at zoom 1:
   //: nothing shows around it, but it can still be zoomed in, moved and cropped.
   const ownFrame = own.ratio === null || exact
+  //: Nothing to see behind a picture that covers the frame.
+  const backgroundOff = framing.covered
   return (
     <section className="ed2-shape-fit" aria-label="Background">
       <small className="ed2-shape-note">
@@ -1617,7 +1630,7 @@ export function BackgroundPanel({
             </div>
             <PanelSide framing={framing} which="top" />
             <PanelSide framing={framing} which="bottom" />
-            {framing.panelProblem && framing.panelProblemAt !== 'background' ? (
+            {framing.panelProblem && (framing.panelProblemAt === 'top' || framing.panelProblemAt === 'bottom') ? (
               <small className="ed2-shape-note" role="alert" data-bad>
                 {framing.panelProblem}
               </small>
@@ -1656,7 +1669,7 @@ export function BackgroundPanel({
        * choosing one leaves the zoom alone. Nothing to choose while the picture covers the
        * frame.
        */}
-      <div className="ed2-bg-part" data-off={framing.covered || undefined}>
+      <div className="ed2-bg-part" data-off={backgroundOff || undefined}>
         <b className="ed2-bg-head">Background</b>
         <div className="ed2-seg ed2-bg-tabs" role="tablist" aria-label="Background">
           {(
@@ -1703,9 +1716,9 @@ export function BackgroundPanel({
             </>
           ) : framing.background === 'image' ? (
             <>
-              {/* A picture of the creator's own behind the footage — covering the frame,
-                  centred, never mirrored. Chosen here, and changed by choosing again. */}
-              <small>Picture</small>
+              {/* A picture of the creator's own behind the video, never mirrored. Chosen here,
+                  changed by choosing again, and taken off with Remove. */}
+              <small>Image</small>
               <label
                 className="ed2-bg-pick"
                 data-busy={framing.panelUploading === 'background' || undefined}
@@ -1714,14 +1727,14 @@ export function BackgroundPanel({
                 {framing.panelUploading === 'background'
                   ? 'Adding…'
                   : framing.backgroundImage
-                    ? 'Change picture'
-                    : 'Choose a picture'}
+                    ? 'Change'
+                    : 'Choose image'}
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   hidden
                   disabled={framing.covered || framing.panelUploading === 'background' || !framing.onPanelFile}
-                  aria-label="A picture for the background"
+                  aria-label="An image for the background"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     if (file) framing.onPanelFile?.('background', file)
@@ -1729,6 +1742,16 @@ export function BackgroundPanel({
                   }}
                 />
               </label>
+              {framing.backgroundImage ? (
+                <button
+                  type="button"
+                  className="ed2-bg-pick"
+                  disabled={framing.covered}
+                  onClick={() => framing.onBackgroundImage(null)}
+                >
+                  Remove
+                </button>
+              ) : null}
             </>
           ) : (
             <>
@@ -1761,6 +1784,56 @@ export function BackgroundPanel({
               onChange={(e) => framing.onDim(Number(e.target.value))}
             />
             <small className="ed2-bg-num">{Math.round(framing.dim)}</small>
+          </div>
+        ) : null}
+        {/* Images already in the creator's videos — put here again in one press, with no
+            file to find and nothing uploaded: Episode 8 takes Episode 7's background. */}
+        {framing.background === 'image' && framing.yourImages?.length && framing.imageUrl ? (
+          <div className="ed2-shape-row ed2-your-images">
+            <small>Yours</small>
+            <div className="ed2-image-row" role="group" aria-label="Your images">
+              {framing.yourImages.slice(0, YOUR_IMAGES).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={framing.backgroundImage === id}
+                  aria-label={framing.backgroundImage === id ? 'Your image, in use' : 'Use this image'}
+                  disabled={framing.covered}
+                  onClick={() => framing.onBackgroundImage(id)}
+                >
+                  <img src={framing.imageUrl!(id)} alt="" loading="lazy" draggable={false} />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {/* How the picture fills the space around the video: cropped to cover it, never
+            squashed, or stretched to it — for a picture made at this size. */}
+        {framing.background === 'image' && framing.backgroundImage ? (
+          <div className="ed2-shape-row">
+            <small>Fit</small>
+            <div className="ed2-seg" role="radiogroup" aria-label="How the image fits">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!framing.imageStretch}
+                title="Cropped to fill the space, never squashed"
+                disabled={framing.covered}
+                onClick={() => framing.onImageStretch(false)}
+              >
+                Crop
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={framing.imageStretch}
+                title="Stretched to the space — for an image made at this size"
+                disabled={framing.covered}
+                onClick={() => framing.onImageStretch(true)}
+              >
+                Stretch
+              </button>
+            </div>
           </div>
         ) : null}
         {framing.background === 'image' && framing.panelProblem && framing.panelProblemAt === 'background' ? (

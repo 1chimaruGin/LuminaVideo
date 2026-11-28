@@ -91,32 +91,13 @@ export function newSticker(
   }
 }
 
-/**
- * Which row of their lane each sticker's bar goes on: the first whose last bar has ended by the
- * time this one starts. Bars that overlap in time are stacked rather than drawn over each
- * other, and the lane is split into as many rows as that takes.
- */
-export function laneRows(layers: readonly StickerLayerIn[], total: number): { row: Map<string, number>; rows: number } {
-  const ends: number[] = []
-  const row = new Map<string, number>()
-  const ordered = [...layers].sort((a, b) => (a.start_ms ?? 0) - (b.start_ms ?? 0))
-  for (const l of ordered) {
-    const start = l.start_ms ?? 0
-    let r = ends.findIndex((end) => end <= start)
-    if (r < 0) r = ends.push(0) - 1
-    ends[r] = l.end_ms ?? total
-    row.set(l.id, r)
-  }
-  return { row, rows: Math.max(1, ends.length) }
-}
-
 /** A size inside the range the server accepts, in the 0.05 steps a corner moves it by. */
 export const clampStickerSize = (size: number) =>
   clamp(Math.round(size * 20) / 20, STICKER_SIZE_MIN, STICKER_SIZE_MAX)
 
 /**
  * Stickers on the video: chosen from the catalogue, dragged to where they sit in the shape
- * being previewed, sized by a corner, and timed in the panel or on their timeline lane.
+ * being previewed, sized by a corner, and timed in their panel, as text layers are.
  */
 export function useStickers({
   saved,

@@ -17,6 +17,7 @@ type Framing = {
   bottom_none?: boolean
   background?: string
   background_image?: string | null
+  image_stretch?: boolean
 }
 
 test('Three panels are chosen, drawn, and each side panel moved and zoomed on its own', async ({ page }) => {
@@ -74,18 +75,30 @@ test('Three panels are chosen, drawn, and each side panel moved and zoomed on it
   await expect.poll(async () => (await saved())?.bottom_zoom ?? 1, { message: 'the scroll zoomed the bottom' }).toBeGreaterThan(1)
 
   //: A picture of the creator's own in the top panel, in place of the video.
-  await panel.getByLabel('A picture for the top panel').setInputFiles({
+  await panel.getByLabel('An image for the top panel').setInputFiles({
     name: 'title.png',
     mimeType: 'image/png',
     buffer: Buffer.from(PNG, 'base64'),
   })
   await expect.poll(async () => (await saved())?.top_image ?? null, { message: 'the picture is put in' }).toBeTruthy()
   const shows = panel.getByRole('radiogroup', { name: 'What the top panel shows' })
-  await expect(shows.getByRole('radio', { name: /Picture/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(shows.getByRole('radio', { name: /Image/ })).toHaveAttribute('aria-checked', 'true')
 
-  //: Still three panels, and the picture, after a reload.
+  //: Still three panels, and the picture drawn in the top one, after a reload — where the
+  //: picture, from the cache, is ready before the footage and its panel was left blank.
   await page.reload()
   await expect(page.locator('canvas[data-panel="top"]')).toBeVisible()
+  const middleOfTop = () =>
+    page.locator('canvas[data-panel="top"]').evaluate((c: HTMLCanvasElement) => {
+      const [r, g, b] = c.getContext('2d')!.getImageData(c.width / 2, c.height / 2, 1, 1).data
+      return [r, g, b]
+    })
+  //: The test picture is orange.
+  const orange = async () => {
+    const [r, g, b] = await middleOfTop()
+    return r! > 200 && g! > 100 && b! < 80
+  }
+  await expect.poll(orange, { message: 'the picture is drawn in the top panel' }).toBe(true)
 
   //: And back to the video.
   await page.getByRole('navigation', { name: 'Panels' }).getByRole('button', { name: 'Background' }).click()
@@ -108,7 +121,7 @@ test('Three panels are chosen, drawn, and each side panel moved and zoomed on it
   //: A picture behind the footage, from the Background's Image tab.
   const background = page.getByRole('region', { name: 'Background' })
   await background.getByRole('tab', { name: 'Image' }).click()
-  await background.getByLabel('A picture for the background').setInputFiles({
+  await background.getByLabel('An image for the background').setInputFiles({
     name: 'backdrop.png',
     mimeType: 'image/png',
     buffer: Buffer.from(PNG, 'base64'),
@@ -120,7 +133,35 @@ test('Three panels are chosen, drawn, and each side panel moved and zoomed on it
     }, { message: 'the picture is the background' })
     .toEqual(['image', true])
   await expect(page.locator('.ed-backdrop-picture')).toBeVisible()
-  await expect(background.getByText('Change picture')).toBeVisible()
+  await expect(background.getByText('Change', { exact: true })).toBeVisible()
+
+  //: Stretched rather than cropped.
+  await background.getByRole('radiogroup', { name: 'How the image fits' }).getByRole('radio', { name: 'Stretch' }).click()
+  await expect.poll(async () => (await saved())?.image_stretch ?? false, { message: 'stretched' }).toBe(true)
+
+  await expect(page.locator('.ed-backdrop-picture')).toHaveCSS('background-size', '100% 100%')
+
+  //: Offered again under "Your images", the one in use marked.
+  const yours = background.getByRole('group', { name: 'Your images' })
+  await expect(yours.getByRole('button')).not.toHaveCount(0)
+  await expect(yours.getByRole('button', { name: 'Your image, in use' })).toHaveCount(1)
+
+  //: And kept in the Library's Images, under the video it is in.
+  await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Library' }).click()
+  await page.getByRole('tablist', { name: 'Library' }).getByRole('tab', { name: /^Images/ }).click()
+  await expect(page.locator('.lx-card .lx-image')).not.toHaveCount(0)
+  await page.goto(`/#/p/${id}/captions`)
+  await page.getByRole('navigation', { name: 'Panels' }).getByRole('button', { name: 'Background' }).click()
+  await expect(background.getByRole('button', { name: 'Remove', exact: true })).toBeVisible()
+
+  //: Taken off: no picture behind the video, and one can be chosen again.
+  await background.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect
+    .poll(async () => (await saved())?.background_image ?? null, { message: 'the picture is off' })
+    .toBeNull()
+  await expect(page.locator('.ed-backdrop-picture')).toHaveCount(0)
+  await expect(background.getByText('Choose image')).toBeVisible()
+  await expect(background.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0)
 })
 
 //: An 8x8 orange PNG.
