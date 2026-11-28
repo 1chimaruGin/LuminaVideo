@@ -588,9 +588,10 @@ class Render(Base, TimestampMixin):
 
 
 class Payment(Base, TimestampMixin):
-    """A credit pack paid for by KBZPay (#35): the creator pays our account, sends the receipt
-    and its transaction number, and the team confirms or rejects it in Telegram. Confirmed, its
-    credits are one ordinary grant in the ledger."""
+    """A credit pack paid for by hand: by KBZPay (#35) in kyat, or by USDT or USDC from outside
+    Myanmar. The creator pays our account, sends the receipt (and, for crypto, the transaction's
+    id), and the team confirms or rejects it in Telegram. Confirmed, its credits are one
+    ordinary grant in the ledger."""
 
     __tablename__ = "payments"
     __table_args__ = (
@@ -602,6 +603,13 @@ class Payment(Base, TimestampMixin):
             unique=True,
             postgresql_where=text("state <> 'rejected'"),
         ),
+        # And a crypto transaction pays once, by its id.
+        Index(
+            "uq_payments_txid_live",
+            "txid",
+            unique=True,
+            postgresql_where=text("state <> 'rejected' AND txid IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -610,7 +618,15 @@ class Payment(Base, TimestampMixin):
     )
     pack: Mapped[str] = mapped_column(String(16), nullable=False)
     credits: Mapped[int] = mapped_column(Integer, nullable=False)
-    kyat: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: `kbzpay` or `crypto`.
+    method: Mapped[str] = mapped_column(String(16), nullable=False, default="kbzpay")
+    #: What was paid: kyat by KBZPay, US cents in a stablecoin.
+    kyat: Mapped[int | None] = mapped_column(Integer)
+    usd_cents: Mapped[int | None] = mapped_column(Integer)
+    #: Crypto: which coin, on which network, and the transaction's id when the creator gave it.
+    coin: Mapped[str | None] = mapped_column(String(8))
+    network: Mapped[str | None] = mapped_column(String(40))
+    txid: Mapped[str | None] = mapped_column(String(120))
     receipt_asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assets.id"), nullable=False)
     #: waiting, confirmed, rejected.
     state: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
