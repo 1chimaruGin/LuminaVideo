@@ -7,14 +7,15 @@
  * its own; anything opens in a panel at the side, where it is renamed, drawn again or deleted,
  * and where a new character or place is made.
  *
- * With a series, a rail at the side lists Everything and each series, and the Library opens
- * on the series worked on last, as its kit (`Kits`). @names and a voice for each character
- * come later.
+ * A rail at the side lists Everything, each series and the ready-made series not started yet,
+ * and the Library opens on the series worked on last, as its kit (`Kits`). The ready-made
+ * characters stand on the Cast shelf after the creator's own (`Ready`), so no Library is empty.
+ * @names and a voice for each character come later.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { LibraryItemOut, ProjectOut, ShowOut } from '@lumina/client'
+import type { FormatOut, LibraryItemOut, ProjectOut, ShowOut } from '@lumina/client'
 
 import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
@@ -41,6 +42,14 @@ import markUrl from '../../assets/lumina-disc-320.webp'
 import { Skeleton } from '../../ui/Img'
 import { Kit, KitCard, KitRail, lastUsed } from './Kits'
 import { Grid, Invite, Loading, Shelf, useCols } from './parts'
+import {
+  READY_CAST,
+  ReadyCard,
+  ReadyKit,
+  ReadySeriesCard,
+  readySeries,
+  type ReadyOne,
+} from './Ready'
 import { Select } from '../../ui/Select'
 import { Still } from '../../ui/Still'
 import { IconClose, IconUpload } from '../../ui/icons'
@@ -132,11 +141,18 @@ export function Library({ s }: { s: Studio }) {
   const kits = shows.data ?? []
   const last = useMemo(() => lastUsed(kits, episodes.data ?? []), [kits, episodes.data])
   const kit = kits.find((x) => x.id === (picked ?? last)) ?? null
-  const scope = kit ? kit.id : 'all'
+  const ready = readySeries(
+    formats.data ?? [],
+    kits.map((x) => x.format),
+  )
+  const sample = kit ? null : (ready.find((f) => `ready:${f.id}` === picked) ?? null)
+  const scope = kit ? kit.id : sample ? `ready:${sample.id}` : 'all'
   //: The series are still coming: not Everything for a moment, then the kit.
   const waiting = picked === null && shows.isLoading
   const q = find.trim()
-  const rail = kits.length > 0 && !q
+  const rail = (kits.length > 0 || ready.length > 0) && !q
+  //: The creator's own cast first, then the ready-made ones: a Cast shelf is never empty.
+  const cast: (LibraryItemOut | ReadyOne)[] = [...people, ...READY_CAST]
   const open = (x: LibraryItemOut) => setOpened({ item: x.id })
   const pick = (to: string) => {
     setPicked(to)
@@ -204,10 +220,18 @@ export function Library({ s }: { s: Studio }) {
         {/* Searching, the rail steps aside: a series it lists is among what is found. */}
         <div className={rail ? 'lx-kb' : undefined}>
           {rail ? (
-            <KitRail shows={kits} items={items} scope={scope} last={last} onScope={pick} s={s} />
+            <KitRail
+              shows={kits}
+              items={items}
+              scope={scope}
+              last={last}
+              onScope={pick}
+              ready={ready}
+              s={s}
+            />
           ) : null}
           <div className="lx-main">
-            {q || kit || waiting ? null : (
+            {q || kit || sample || waiting ? null : (
               <div className="lx-shows" role="group" aria-label="Show">
                 {SHOWS.map(([k, name]) => (
                   <button
@@ -238,6 +262,7 @@ export function Library({ s }: { s: Studio }) {
                 media={media}
                 music={music}
                 shows={kits}
+                ready={ready}
                 onOpen={open}
                 onKit={pick}
               />
@@ -252,33 +277,39 @@ export function Library({ s }: { s: Studio }) {
                 s={s}
                 onOpen={open}
               />
+            ) : sample ? (
+              <ReadyKit f={sample} s={s} />
             ) : (
               <>
                 {show === 'all' || show === 'person' ? (
                   <Shelf
                     title="Cast"
                     note={
-                      people.length ? `${people.length} · drawn once, the same in every video` : ''
+                      people.length
+                        ? `${people.length} yours, then the ready-made ones`
+                        : 'Ready-made: pick one to start a series with them'
+                    }
+                    act={
+                      <button type="button" className="lx-more" onClick={() => make('person')}>
+                        Draw a character
+                      </button>
                     }
                     more={
-                      show === 'all' && people.length > cols ? () => setShow('person') : undefined
+                      show === 'all' && cast.length > cols ? () => setShow('person') : undefined
                     }
                   >
                     {library.isLoading ? (
                       <Loading cols={cols} />
-                    ) : people.length ? (
-                      <Grid>
-                        {(show === 'all' ? people.slice(0, cols) : people).map((x) => (
-                          <CastCard key={x.id} item={x} onOpen={() => open(x)} />
-                        ))}
-                      </Grid>
                     ) : (
-                      <Invite
-                        title="Draw your first character"
-                        line="From words or your own photo: face, side and full body, the same in every video you put them in."
-                        act="New character"
-                        onAct={() => make('person')}
-                      />
+                      <Grid>
+                        {(show === 'all' ? cast.slice(0, cols) : cast).map((x) =>
+                          'kind' in x && x.kind === 'person' ? (
+                            <CastCard key={x.id} item={x} onOpen={() => open(x)} />
+                          ) : (
+                            <ReadyCard key={x.id} w={x as ReadyOne} s={s} />
+                          ),
+                        )}
+                      </Grid>
                     )}
                   </Shelf>
                 ) : null}
@@ -1004,6 +1035,7 @@ function Found({
   media,
   music,
   shows,
+  ready,
   onOpen,
   onKit,
 }: {
@@ -1014,6 +1046,7 @@ function Found({
   media: Source[]
   music: Tracks
   shows: ShowOut[]
+  ready: FormatOut[]
   onOpen: (x: LibraryItemOut) => void
   onKit: (id: string) => void
 }) {
@@ -1023,7 +1056,9 @@ function Found({
   const v = media.filter((m) => matches(q, m.title))
   const t = music.filter((m) => matches(q, m.prompt))
   const k = shows.filter((x) => matches(q, x.name, x.latest))
-  const n = p.length + pl.length + v.length + t.length + k.length
+  const rk = ready.filter((f) => matches(q, f.name, f.line))
+  const rc = READY_CAST.filter((w) => matches(q, w.name, w.line))
+  const n = p.length + pl.length + v.length + t.length + k.length + rk.length + rc.length
   if (!n) {
     return (
       <div className="lx-invite lx-found">
@@ -1041,8 +1076,8 @@ function Found({
       <p className="lx-count">
         <b>{n}</b> found for “{q}”
       </p>
-      {k.length ? (
-        <Shelf title="Series" note={`${k.length}`}>
+      {k.length + rk.length ? (
+        <Shelf title="Series" note={`${k.length + rk.length}`}>
           <Grid>
             {k.map((x) => (
               <KitCard
@@ -1052,14 +1087,20 @@ function Found({
                 onOpen={() => onKit(x.id)}
               />
             ))}
+            {rk.map((f) => (
+              <ReadySeriesCard key={f.id} f={f} onOpen={() => onKit(`ready:${f.id}`)} />
+            ))}
           </Grid>
         </Shelf>
       ) : null}
-      {p.length ? (
-        <Shelf title="Cast" note={`${p.length}`}>
+      {p.length + rc.length ? (
+        <Shelf title="Cast" note={`${p.length + rc.length}`}>
           <Grid>
             {p.map((x) => (
               <CastCard key={x.id} item={x} onOpen={() => onOpen(x)} />
+            ))}
+            {rc.map((w) => (
+              <ReadyCard key={w.id} w={w} s={s} />
             ))}
           </Grid>
         </Shelf>
