@@ -1,21 +1,33 @@
 /**
- * Projects: everything the creator has made, and the way back into what is unfinished.
+ * Projects: everything the creator has made, and the way back into what is unfinished — the tasks'
+ * videos, and the episodes made in Create and the Splits too (`Made`), as Home's week lists them.
  *
  * From the top: the counts, then the video to pick up (its steps, what is happening to it now, Continue), two more
  * still in progress, then the whole library — by task, searchable, newest or oldest first, this week apart from
  * earlier. Every card renames in place and deletes after asking on the card itself (there is no undo).
+ * With only a few of their own (or none), the examples made with Lumina follow them (`Examples`), each
+ * with "Make one like this", so the page is never a blank box.
  */
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import type { ProjectOut } from '@lumina/client'
 
-import { useDeleteProject, useLanguages, useProjects, useRenameProject } from '../../api/queries'
+import {
+  useDeleteProject,
+  useEpisodes,
+  useLanguages,
+  useProjects,
+  useRenameProject,
+  useSplits,
+} from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { laneOfProject, openProject, reachedOf } from '../../app/steps'
 import { ago } from '../../app/time'
 import { Skeleton } from '../../ui/Img'
+import { Examples } from '../home/Examples'
 import { TASKS } from '../home/tasks'
-import { mondayOf, TRACKS } from '../home/week'
+import { itemsOf, mondayOf, TRACKS, type Item } from '../home/week'
+import { MadeCard, stateOfItem } from './Made'
 import { Poster } from './Poster'
 import {
   lengthOf,
@@ -26,6 +38,7 @@ import {
   touched,
   type State,
 } from './progress'
+import '../home/home.css'
 import './projects.css'
 
 const STATE_COLOURS: Record<State, string> = {
@@ -47,13 +60,24 @@ const taskOf = (recipe: string) => {
   }
 }
 
+/** Fewer of their own than this, and the examples made with Lumina follow them. */
+const FEW = 6
+
 export function Projects({ s }: { s: Studio }) {
   const projects = useProjects()
   const languages = useLanguages()
   const [tool, setTool] = useState('all')
   const [find, setFind] = useState('')
   const [oldest, setOldest] = useState(false)
+  const episodes = useEpisodes()
+  const splits = useSplits()
   const rows = useMemo(() => projects.data ?? [], [projects.data])
+  //: Everything made, the tasks' videos and Create's alike. A list that fails to load (Series,
+  //: Split) is left out rather than holding the page, as on Home.
+  const items = useMemo(
+    () => itemsOf(rows, episodes.data ?? [], splits.data ?? []),
+    [rows, episodes.data, splits.data],
+  )
   const open = (p: ProjectOut) =>
     openProject(s, p.id, laneOfProject(p), Boolean(p.exported?.length))
   //: A language in its own script ("မြန်မာ"), as the server names it.
@@ -89,7 +113,7 @@ export function Projects({ s }: { s: Studio }) {
     )
   }
 
-  if (!projects.data) {
+  if (!projects.data || episodes.isPending || splits.isPending) {
     return (
       <div className="pr" aria-busy="true" aria-label="Loading your videos">
         <Head s={s} />
@@ -103,7 +127,7 @@ export function Projects({ s }: { s: Studio }) {
     )
   }
 
-  if (!rows.length) {
+  if (!items.length) {
     return (
       <div className="pr">
         <Head s={s} />
@@ -114,31 +138,38 @@ export function Projects({ s }: { s: Studio }) {
             Make your first video
           </button>
         </div>
+        <Examples />
       </div>
     )
   }
 
   const tools = TRACKS.map((t) => ({
     ...t,
-    count: rows.filter((p) => laneOfProject(p) === t.recipe).length,
+    count: items.filter((x) => x.lane === t.recipe).length,
   })).filter((t) => t.count)
   const on = tools.some((t) => t.recipe === tool) ? tool : 'all'
   const needle = find.trim().toLowerCase()
-  const listed = rows
-    .filter((p) => on === 'all' || laneOfProject(p) === on)
+  const languageOf = (x: Item) =>
+    x.kind === 'project' ? x.project.language : x.kind === 'episode' ? x.episode.language : ''
+  const listed = items
+    .filter((x) => on === 'all' || x.lane === on)
     .filter(
-      (p) =>
+      (x) =>
         !needle ||
-        `${p.title} ${taskOf(laneOfProject(p)).name} ${own(p.language)}`
+        `${x.title} ${taskOf(x.lane).name} ${languageOf(x) ? own(languageOf(x)) : ''}`
           .toLowerCase()
           .includes(needle),
     )
-    .sort((a, b) => (oldest ? -1 : 1) * touched(b).localeCompare(touched(a)))
+    .sort((a, b) => (oldest ? -1 : 1) * b.to.localeCompare(a.to))
   const monday = mondayOf(new Date()).getTime()
-  const groups: [string, ProjectOut[]][] = [
-    ['This week', listed.filter((p) => Date.parse(touched(p)) >= monday)],
-    ['Earlier', listed.filter((p) => Date.parse(touched(p)) < monday)],
+  const groups: [string, Item[]][] = [
+    ['This week', listed.filter((x) => Date.parse(x.to) >= monday)],
+    ['Earlier', listed.filter((x) => Date.parse(x.to) < monday)],
   ]
+  //: Finished: exported, an episode ready to watch, a split cut.
+  const done = items.filter((x) =>
+    x.kind === 'project' ? stateOf(x.project) === 'exported' : stateOfItem(x) === 'exported',
+  ).length
   if (oldest) groups.reverse()
   const [first, ...more] = unfinished
 
@@ -147,9 +178,9 @@ export function Projects({ s }: { s: Studio }) {
       <Head
         s={s}
         stats={[
-          [rows.length, rows.length === 1 ? 'video' : 'videos'],
-          [unfinished.length, 'in progress'],
-          [rows.length - unfinished.length, 'exported'],
+          [items.length, items.length === 1 ? 'video' : 'videos'],
+          [items.length - done, 'in progress'],
+          [done, 'finished'],
           ...(minutes ? ([[`${minutes} min`, 'of video this month']] as [string, string][]) : []),
         ]}
       />
@@ -193,7 +224,7 @@ export function Projects({ s }: { s: Studio }) {
       {tools.length > 1 ? (
         <div className="pr-tabs" role="group" aria-label="Task">
           <button type="button" aria-pressed={on === 'all'} onClick={() => setTool('all')}>
-            All<b>{rows.length}</b>
+            All<b>{items.length}</b>
           </button>
           {tools.map((t) => {
             const { Icon } = taskOf(t.recipe)
@@ -222,9 +253,26 @@ export function Projects({ s }: { s: Studio }) {
                 <span>{list.length === 1 ? '1 video' : `${list.length} videos`}</span>
               </div>
               <div className="pr-grid">
-                {list.map((p) => (
-                  <Card key={p.id} p={p} language={own(p.language)} onOpen={() => open(p)} />
-                ))}
+                {list.map((x) =>
+                  x.kind === 'project' ? (
+                    <Card
+                      key={x.id}
+                      p={x.project}
+                      language={own(x.project.language)}
+                      onOpen={() => open(x.project)}
+                    />
+                  ) : (
+                    <MadeCard
+                      key={`${x.kind}:${x.id}`}
+                      x={x}
+                      s={s}
+                      task={taskOf(x.lane)}
+                      colour={taskOf(x.lane).colour}
+                      stateColour={(st) => STATE_COLOURS[st]}
+                      language={languageOf(x) ? own(languageOf(x)) : ''}
+                    />
+                  ),
+                )}
               </div>
             </section>
           ) : null,
@@ -234,6 +282,8 @@ export function Projects({ s }: { s: Studio }) {
           {needle ? `Nothing called “${find.trim()}”.` : 'No videos of this task yet.'}
         </p>
       )}
+
+      {items.length < FEW ? <Examples /> : null}
     </div>
   )
 }

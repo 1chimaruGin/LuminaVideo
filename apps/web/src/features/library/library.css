@@ -1172,6 +1172,101 @@
   margin-top: 0;
 }
 
+/* A ready-made series: what it is beside its pilot, playing in a phone-shaped frame. */
+.lv .lx-ready {
+  display: flex;
+  align-items: stretch;
+  gap: 32px;
+  aspect-ratio: auto;
+  padding: 28px 30px;
+}
+.lv .lx-kit .lx-ready-bg {
+  filter: blur(28px) brightness(0.36);
+  transform: scale(1.15);
+}
+.lv .lx-ready-x {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 560px;
+}
+.lv .lx-ready-x h2 {
+  margin: 8px 0 8px;
+  font-size: clamp(26px, 1.8vw + 10px, 38px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lv .lx-ready-x p {
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.lv .lx-ready-phone {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  overflow: hidden;
+  width: clamp(180px, 22%, 236px);
+  max-width: 100%;
+  margin-left: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 20px;
+  background: #0b0c10;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 24px 60px rgba(0, 0, 0, 0.5);
+}
+.lv .lx-ready-phone .lx-ready-clip {
+  position: absolute;
+  inset: 0;
+}
+.lv .lx-ready-phone .lx-len {
+  z-index: 2;
+}
+.lv .lx-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .lx-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lx-steps b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.lv .lx-steps li > span:last-child {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lv .lx-step-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ------------------------------------------------------------- narrower */
 
 @media (max-width: 1280px) {
@@ -1203,6 +1298,13 @@
     flex: none;
     width: auto;
     max-width: 240px;
+  }
+  .lv .lx-ri-st {
+    width: auto;
+    padding-right: 13px;
+  }
+  .lv .lx-ri-st:has(.lx-ri-dot) {
+    padding-right: 0;
   }
   /* The kit stacks: who is in it, then its name and what to do, as tall as they need. */
   .lv .lx-kit {
@@ -1241,6 +1343,9 @@
   .lv .lx-kit-acts {
     margin-top: 16px;
   }
+  .lv .lx-ready {
+    flex-direction: row;
+  }
   .lv .sr-told {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1261,21 +1366,29 @@
     gap: 8px;
     padding: 8px 12px 8px 8px;
   }
-  .lv .lx-ri-st {
-    width: auto;
-    padding-right: 13px;
-  }
-  .lv .lx-ri-st:has(.lx-ri-dot) {
-    padding-right: 0;
-  }
   .lv .lx-ri-t small {
     display: none;
+  }
+  /* A shelf's note takes its own line under the title, not a sliver between the buttons. */
+  .lv .lx-sh {
+    flex-wrap: wrap;
+  }
+  .lv .lx-sh small {
+    order: 9;
+    flex-basis: 100%;
   }
   .lv .lx-kit {
     padding: 18px;
   }
   .lv .lx-fig {
     width: 23%;
+  }
+  .lv .lx-ready {
+    flex-direction: column;
+  }
+  .lv .lx-ready-phone {
+    width: min(64%, 236px);
+    margin: 0 auto;
   }
   .lv .lx-told {
     padding: 16px;

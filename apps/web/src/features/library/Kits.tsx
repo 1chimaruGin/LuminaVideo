@@ -1,7 +1,7 @@
 /**
  * Series kits: each of the creator's series, as the Library sees it (`research/ui/library/`).
  *
- * A rail lists Everything and every series; a series opens as its kit: who is in it, standing
+ * A rail lists Everything, every series and the ready-made ones (`Ready`); a series opens as its kit: who is in it, standing
  * together over its latest episode, how it is told (its pictures, voice, language and line
  * under it), the music its episodes were scored with, and the episodes themselves. Nothing here
  * is new data: a kit is only what the series already is and what its episodes already used.
@@ -23,6 +23,7 @@ import { ToldFields, useTold, type ToldState } from '../series/told'
 import { nameOfLook, whoName, whoOf, WHO } from '../series/who'
 import { Play, Wave } from '../voice/audio'
 import { Grid, Invite, Shelf } from './parts'
+import { ReadyRailItem } from './Ready'
 import '../make/make.css'
 import '../series/series.css'
 
@@ -105,6 +106,7 @@ export function KitRail({
   scope,
   last,
   onScope,
+  ready,
   s,
 }: {
   shows: ShowOut[]
@@ -112,6 +114,8 @@ export function KitRail({
   scope: string
   last: string | null
   onScope: (scope: string) => void
+  /** The ready-made series the creator has not started. */
+  ready: FormatOut[]
   s: Studio
 }) {
   return (
@@ -137,7 +141,7 @@ export function KitRail({
           <small>All cast, places and sounds</small>
         </span>
       </button>
-      <span className="lx-kick lx-rail-kick">Your series</span>
+      {shows.length ? <span className="lx-kick lx-rail-kick">Your series</span> : null}
       {shows.map((x) => {
         const pics = castOf(x, items)
           .map((m) => m.pic)
@@ -166,6 +170,15 @@ export function KitRail({
           </button>
         )
       })}
+      {ready.length ? <span className="lx-kick lx-rail-kick">Ready to start</span> : null}
+      {ready.map((f) => (
+        <ReadyRailItem
+          key={f.id}
+          f={f}
+          on={scope === `ready:${f.id}`}
+          onPick={() => onScope(`ready:${f.id}`)}
+        />
+      ))}
       <button type="button" className="lx-ri" onClick={() => s.go('series')}>
         <span className="lx-ri-st">
           <span className="lx-ri-dot">
