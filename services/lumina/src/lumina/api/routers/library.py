@@ -20,6 +20,7 @@ from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset
 from lumina.api.schemas import LibraryEdit, LibraryIn, LibraryItemOut, LibraryPriceOut
 from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene
 from lumina.db.models import Plan as PlanRow
+from lumina.domain import handles
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
@@ -94,7 +95,37 @@ async def _out(session: Session, item: LibraryItem) -> LibraryItemOut:
         ],
         state=state,
         uses=int(uses or 0),
+        handle=item.handle,
+        voice=item.voice,
     )
+
+
+async def taken_handles(
+    session: Session, channel_id: uuid.UUID, but: uuid.UUID | None = None
+) -> set[str]:
+    """The @names already in a channel's library, apart from one item's own."""
+    query = select(LibraryItem.handle).where(
+        LibraryItem.channel_id == channel_id, LibraryItem.handle.is_not(None)
+    )
+    if but is not None:
+        query = query.where(LibraryItem.id != but)
+    rows = await session.scalars(query)
+    return {h.casefold() for h in rows if h}
+
+
+async def _handle(
+    session: Session, channel_id: uuid.UUID, typed: str, but: uuid.UUID | None
+) -> str:
+    """A handle the creator typed, checked: one a name can hold, and no one else's."""
+    handle = handles.clean(typed)
+    if not handles.valid(handle):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"an @name is letters and numbers, up to {handles.MAX}, with no spaces",
+        )
+    if handle in await taken_handles(session, channel_id, but):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"@{handle} is already someone else's")
+    return handle
 
 
 async def _owned(session: Session, item_id: uuid.UUID, channel: CurrentChannel) -> LibraryItem:
@@ -203,6 +234,13 @@ async def create(
                 ref_asset_ids=[],
             )
         )
+    handle = None
+    if body.kind == "person":
+        handle = (
+            await _handle(session, channel.id, body.handle, None)
+            if body.handle and body.handle.strip().lstrip("@")
+            else handles.free(body.name, await taken_handles(session, channel.id))
+        )
     item = LibraryItem(
         channel_id=channel.id,
         kind=body.kind,
@@ -210,6 +248,8 @@ async def create(
         description=body.description.strip(),
         look=body.look,
         project_id=project.id,
+        handle=handle,
+        voice=(body.voice or "").strip() or None if body.kind == "person" else None,
     )
     session.add(item)
     await session.flush()
@@ -235,6 +275,11 @@ async def edit(
         item.description = body.description.strip()
     if body.look is not None:
         item.look = body.look
+    if item.kind == "person":
+        if body.handle is not None:
+            item.handle = await _handle(session, channel.id, body.handle, item.id)
+        if body.voice is not None:
+            item.voice = body.voice.strip() or None
     photo = await _photo(session, body.photo_asset_id, channel)
     if body.redraw or photo is not None:
         await holds.afford(session, user.id, _price(item.kind, photo is not None), TO_DRAW)

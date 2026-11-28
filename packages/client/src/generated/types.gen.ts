@@ -705,6 +705,8 @@ export type LibraryEdit = {
     look?: ('photo' | 'anime' | 'manga' | 'watercolour') | null;
     photo_asset_id?: string | null;
     redraw?: boolean;
+    handle?: string | null;
+    voice?: string | null;
 };
 
 /**
@@ -716,6 +718,8 @@ export type LibraryIn = {
     description?: string;
     look?: 'photo' | 'anime' | 'manga' | 'watercolour';
     photo_asset_id?: string | null;
+    handle?: string | null;
+    voice?: string | null;
 };
 
 export type LibraryItemOut = {
@@ -727,6 +731,8 @@ export type LibraryItemOut = {
     views: Array<string | null>;
     state: string;
     uses?: number;
+    handle?: string | null;
+    voice?: string | null;
 };
 
 export type LibraryPriceOut = {

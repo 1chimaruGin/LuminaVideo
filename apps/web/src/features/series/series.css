@@ -2802,6 +2802,61 @@
   resize: none;
   outline: none;
 }
+.lv .sx-tw {
+  position: relative;
+}
+/* The characters an @name being typed could be: a small list under the words, over the page. */
+.lv .sx-at {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, 100%);
+  padding: 6px;
+  border-radius: 16px;
+  background: #1c1d23;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 24px 48px -16px rgba(0, 0, 0, 0.8);
+}
+.lv .sx-at button {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 11px;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.lv .sx-at button[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .sx-at img,
+.lv .sx-at svg {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .sx-at svg {
+  padding: 7px;
+  background: var(--fill);
+  color: var(--ink-3);
+}
+.lv .sx-at b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sx-at small {
+  color: #e6c58a;
+  font-size: 12.5px;
+}
 .lv .sx-any {
   margin-top: -4px;
   padding: 0 4px;

@@ -881,6 +881,60 @@
   font-size: 14px;
   line-height: 1.55;
 }
+.lv .lx-at {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 4px 0 11px;
+  border-radius: 999px;
+  background: rgba(230, 197, 138, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(230, 197, 138, 0.3);
+  color: #e6c58a;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: text;
+}
+.lv .lx-at input {
+  /* As wide as the @name, where the browser can; else its `size`. */
+  field-sizing: content;
+  min-width: 3ch;
+  max-width: 220px;
+  padding: 0 7px 0 1px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.lv .lx-at:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(230, 197, 138, 0.7);
+}
+.lv .lx-keep {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.lv .lx-keep:focus {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .lx-hint {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.lv .lx-voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv .lx-voice > * {
+  min-width: 0;
+}
 .lv .lx-make {
   gap: 14px;
 }

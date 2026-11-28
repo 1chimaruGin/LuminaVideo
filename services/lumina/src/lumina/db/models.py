@@ -335,6 +335,12 @@ class LibraryItem(Base, TimestampMixin):
     project_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
     )
+    #: A person's @name (`domain.handles`): typed in a story, it puts them in. One per channel,
+    #: without case. Null for a place.
+    handle: Mapped[str | None] = mapped_column(String(40))
+    #: The voice a person speaks in when a video gives each character their own; null until
+    #: the creator picks one. Checked against the video's language when it is used.
+    voice: Mapped[str | None] = mapped_column(String(120))
 
 
 class Sample(Base, TimestampMixin):
