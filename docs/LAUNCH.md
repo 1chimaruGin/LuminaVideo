@@ -28,6 +28,14 @@ long random string); then, once, `docker compose … exec api python -m lumina.p
 webhook`, which tells Telegram to send the button presses to `/payments/telegram`. Without
 `KBZPAY_PHONE` buying shows as coming soon.
 
+**USDT or USDC for buyers outside Myanmar (29 Nov 2026).** The same check by hand: the buyer
+sends to our wallet, then a screenshot and, if they have it, the transaction ID; one transaction
+can only pay once. The wallets are `CRYPTO_WALLETS` in `.env.production`, one line of JSON in
+single quotes, e.g. `CRYPTO_WALLETS='[{"coin":"USDT","network":"BNB Chain (BEP-20)","address":"0x…"},
+{"coin":"USDC","network":"BNB Chain (BEP-20)","address":"0x…"}]'` (on one line). Only USDT and
+USDC are accepted. `restart` does not read the file again: recreate the API with `up -d api`.
+Without wallets the option shows as coming soon.
+
 **Sign in with Telegram (24 Nov 2026).** A public bot, separate from the team's: "Continue with
 Telegram" opens it with a code, it asks "Sign in to Lumina Video?", and Yes signs the browser in
 (`api/routers/telegram.py`). Profile → Connected accounts → Telegram joins it to an existing
