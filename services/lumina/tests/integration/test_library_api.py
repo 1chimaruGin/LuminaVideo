@@ -150,6 +150,35 @@ async def test_rename_redraw_and_delete(client):
     assert (await client.get("/library")).json() == []
 
 
+async def test_a_person_gets_an_at_name_and_keeps_a_voice(client):
+    photo = await _photo(client)
+    one = await client.post(
+        "/library", json={"kind": "person", "name": "The Boss", "photo_asset_id": photo}
+    )
+    two = await client.post(
+        "/library", json={"kind": "person", "name": "the boss", "photo_asset_id": photo}
+    )
+    assert one.json()["handle"] == "theboss" and two.json()["handle"] == "theboss2"
+    assert one.json()["voice"] is None
+    place = await client.post(
+        "/library", json={"kind": "place", "name": "Shop", "photo_asset_id": photo}
+    )
+    assert place.json()["handle"] is None, "only people are called up by @name"
+
+    iid = two.json()["id"]
+    taken = await client.patch(f"/library/{iid}", json={"handle": "@TheBoss"})
+    assert taken.status_code == 409, "no two characters share an @name, whatever the case"
+    bad = await client.patch(f"/library/{iid}", json={"handle": "big boss"})
+    assert bad.status_code == 400
+    ok = await client.patch(f"/library/{iid}", json={"handle": "@Bigboss", "voice": "house:m1"})
+    assert ok.json()["handle"] == "bigboss" and ok.json()["voice"] == "house:m1"
+    same = await client.patch(f"/library/{iid}", json={"handle": "bigboss"})
+    assert same.status_code == 200, "keeping your own @name is not taking someone else's"
+    cleared = await client.patch(f"/library/{iid}", json={"voice": ""})
+    assert cleared.json()["voice"] is None and cleared.json()["handle"] == "bigboss"
+    assert len(await _jobs(client, iid)) == 2, "an @name or a voice draws nothing again"
+
+
 async def test_nothing_to_draw_from_is_refused(client):
     r = await client.post("/library", json={"kind": "person", "name": "Nobody"})
     assert r.status_code == 400

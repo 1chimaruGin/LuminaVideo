@@ -11,8 +11,14 @@
  *
  * Funny and Joke are one genre to the creator, Comedy: a joke pasted is told as the joke
  * (`kind` "joke", every step kept), anything else as a comic story (`kind` "funny").
+ *
+ * A Library character is put in by typing their @name in the box (`@kichi`), with a list to
+ * pick from as it is typed; the writer is sent their name. Each comes with the voice kept for
+ * them in the Library, heard only when the story gives each character their own.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+
+import type { LibraryItemOut } from '@lumina/client'
 
 import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
@@ -27,6 +33,7 @@ import {
 import { Select, type ChoiceGroup } from '../../ui/Select'
 import { IconBack } from '../../ui/icons'
 import { VoicePick, bareName } from '../voice/voices'
+import { mentioned, typing, withNames } from './mentions'
 import { languageName, spoken, useTold } from './told'
 
 /** The genres the creator picks from; Comedy is the funny story or the joke, by its source. */
@@ -90,6 +97,15 @@ const SEX: [Character['sex'], string][] = [
   ['female', 'Woman'],
   ['other', 'Other'],
 ]
+
+/** A Library character in the cast: their picture, their words, their own voice. */
+const fromLibrary = (x: LibraryItemOut): Character => ({
+  ...BLANK,
+  item: x.id,
+  name: x.name,
+  description: x.description,
+  voice: x.voice ?? '',
+})
 
 function remembered(): boolean {
   try {
@@ -177,6 +193,7 @@ export function StoryNew({
   kind: startKind,
   topic: startTopic,
   look: startLook,
+  cast: startCast,
 }: {
   onBack: () => void
   onOpen: (id: string) => void
@@ -186,6 +203,8 @@ export function StoryNew({
   topic?: string
   /** The look picked before the page opened ("Make one like this" on an example). */
   look?: string
+  /** A Library character to start the cast with ("Use in a story" in the Library). */
+  cast?: string
 }) {
   const prices = useSeriesPrices()
   const credits = useCredits()
@@ -220,6 +239,27 @@ export function StoryNew({
   const [series, setSeries] = useState(false)
   const [seriesName, setSeriesName] = useState('')
   const [more, setMore] = useState(remembered)
+  //: The @name being typed, and which of the characters it could be is lit.
+  const [at, setAt] = useState<{ from: number; q: string } | null>(null)
+  const [lit, setLit] = useState(0)
+  const box = useRef<HTMLTextAreaElement>(null)
+  //: Where the caret goes once a picked @name is written in: put there before the next key.
+  const caretTo = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const at = caretTo.current
+    if (at === null || !box.current) return
+    caretTo.current = null
+    box.current.focus()
+    box.current.setSelectionRange(at, at)
+  }, [text])
+  //: "Use in a story": that character starts the cast, once they are loaded.
+  const [seeded, setSeeded] = useState(!startCast)
+  useEffect(() => {
+    if (seeded || !library.data) return
+    setSeeded(true)
+    const x = drawn.find((d) => d.id === startCast)
+    if (x) setCast((c) => (c.some((y) => y.item === x.id) ? c : [...c, fromLibrary(x)]))
+  }, [seeded, library.data, drawn, startCast])
   useEffect(() => {
     try {
       localStorage.setItem(MORE_KEY, more ? '1' : '0')
@@ -230,12 +270,16 @@ export function StoryNew({
 
   const kind = genre === 'comedy' ? (source === 'joke' ? 'joke' : 'funny') : genre
   const words = text.trim().split(/\s+/).filter(Boolean).length
+  //: Characters @named in the box and not yet in the cast join it as it is written.
+  const called = mentioned(text, drawn).filter((x) => !cast.some((c) => c.item === x.id))
+  const whole = [...cast, ...called.slice(0, Math.max(0, 4 - cast.length)).map(fromLibrary)]
+  const named = whole.filter((c) => c.name.trim())
+  const said = withNames(text, drawn)
   //: A pasted script or joke is named by its first words when the creator gives no title.
   const topic =
     source === 'topic'
-      ? text.trim()
-      : title.trim() || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 120)
-  const named = cast.filter((c) => c.name.trim())
+      ? said.trim()
+      : title.trim() || said.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 120)
   const missing =
     source === 'script' && words < 5
       ? 'Paste your script'
@@ -261,9 +305,9 @@ export function StoryNew({
       {
         format: 'story',
         topic,
-        script: source === 'script' ? text : '',
+        script: source === 'script' ? said : '',
         kind,
-        joke: source === 'joke' ? text.trim() : '',
+        joke: source === 'joke' ? said.trim() : '',
         characters: showId ? [] : characters,
         narrator: narrator || source === 'script',
         look,
@@ -318,6 +362,36 @@ export function StoryNew({
 
   const set = (k: number, c: Partial<Character>) =>
     setCast(cast.map((x, j) => (j === k ? { ...x, ...c } : x)))
+  //: The characters an @name being typed could be: by @name or name, those not in it yet.
+  const options = at
+    ? drawn
+        .filter((x) => !cast.some((c) => c.item === x.id))
+        .filter((x) => {
+          const q = at.q.toLowerCase()
+          return !q || x.handle?.toLowerCase().startsWith(q) || x.name.toLowerCase().startsWith(q)
+        })
+        .slice(0, 6)
+    : []
+  const follow = (el: HTMLTextAreaElement) => {
+    const t = drawn.length ? typing(el.value, el.selectionStart ?? el.value.length) : null
+    setAt(t)
+    if (!t || t.q !== at?.q) setLit(0)
+    //: Every @name written whole — not the one still being typed — puts that character in.
+    const done = t ? el.value.slice(0, t.from) + el.value.slice(t.from + 1 + t.q.length) : el.value
+    const fresh = mentioned(done, drawn).filter((x) => !cast.some((c) => c.item === x.id))
+    if (fresh.length && cast.length < 4)
+      setCast([...cast, ...fresh.slice(0, 4 - cast.length).map(fromLibrary)])
+  }
+  //: A character picked from the list: their @name written whole, and they join the cast.
+  const call = (x: LibraryItemOut) => {
+    if (!at || !x.handle) return
+    const end = at.from + 1 + at.q.length
+    const next = `${text.slice(0, at.from)}@${x.handle} ${text.slice(end).replace(/^ /, '')}`
+    setText(next)
+    setAt(null)
+    if (cast.length < 4 && !cast.some((c) => c.item === x.id)) setCast([...cast, fromLibrary(x)])
+    caretTo.current = at.from + x.handle.length + 2
+  }
   const add = (c: Character) => {
     if (cast.length >= 4) return
     setCast([...cast, c])
@@ -393,32 +467,84 @@ export function StoryNew({
               onChange={(e) => setTitle(e.target.value)}
             />
           ) : null}
-          <textarea
-            className="sx-text"
-            data-long={source !== 'topic' || undefined}
-            value={text}
-            maxLength={source === 'script' ? 6000 : source === 'joke' ? 3000 : 200}
-            rows={source === 'topic' ? 2 : 8}
-            aria-label={
-              source === 'script' ? 'Your script' : source === 'joke' ? 'The joke' : 'What happens'
-            }
-            placeholder={
-              source === 'script'
-                ? 'Grug: Ula. Look. I made… fire.\nUla: That’s nice. I made it last week.'
-                : source === 'joke'
-                  ? 'Paste the joke as you’d tell it. Lumina tells it whole, the punchline last.'
-                  : IDEAS[genre]
-            }
-            onChange={(e) => {
-              setText(e.target.value)
-              //: Grows with what is written, up to a point: no grip to drag.
-              e.target.style.height = 'auto'
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 420)}px`
-            }}
-          />
+          <div className="sx-tw">
+            <textarea
+              ref={box}
+              className="sx-text"
+              data-long={source !== 'topic' || undefined}
+              value={text}
+              maxLength={source === 'script' ? 6000 : source === 'joke' ? 3000 : 200}
+              rows={source === 'topic' ? 2 : 8}
+              aria-label={
+                source === 'script'
+                  ? 'Your script'
+                  : source === 'joke'
+                    ? 'The joke'
+                    : 'What happens'
+              }
+              placeholder={
+                source === 'script'
+                  ? 'Grug: Ula. Look. I made… fire.\nUla: That’s nice. I made it last week.'
+                  : source === 'joke'
+                    ? 'Paste the joke as you’d tell it. Lumina tells it whole, the punchline last.'
+                    : IDEAS[genre]
+              }
+              aria-autocomplete={drawn.length ? 'list' : undefined}
+              aria-controls={options.length ? 'sx-at' : undefined}
+              aria-expanded={drawn.length ? options.length > 0 : undefined}
+              onChange={(e) => {
+                setText(e.target.value)
+                follow(e.target)
+                //: Grows with what is written, up to a point: no grip to drag.
+                e.target.style.height = 'auto'
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 420)}px`
+              }}
+              onClick={(e) => follow(e.currentTarget)}
+              onBlur={(e) => {
+                follow(e.currentTarget)
+                setAt(null)
+              }}
+              onKeyDown={(e) => {
+                if (!options.length) return
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  const step = e.key === 'ArrowDown' ? 1 : options.length - 1
+                  setLit((lit + step) % options.length)
+                } else if (e.key === 'Enter' || e.key === 'Tab') {
+                  e.preventDefault()
+                  call(options[lit] ?? options[0]!)
+                } else if (e.key === 'Escape') {
+                  setAt(null)
+                }
+              }}
+            />
+            {options.length ? (
+              <div className="sx-at" id="sx-at" role="listbox" aria-label="Your characters">
+                {options.map((x, i) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    role="option"
+                    aria-selected={i === lit}
+                    //: Picked before the box loses focus, so the list is still there to pick from.
+                    onMouseDown={(e) => {
+                      e.preventDefault()
+                      call(x)
+                    }}
+                    onMouseEnter={() => setLit(i)}
+                  >
+                    {x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : <IconPerson />}
+                    <b>{x.name}</b>
+                    <small>@{x.handle}</small>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <small className="sx-any">
             Write in any language — Lumina understands it and makes the video in the language you
             pick.
+            {drawn.length ? ' Type @ to put in one of your characters.' : ''}
           </small>
           <div className="sx-genres">
             <div className="sx-fade" role="radiogroup" aria-label="Genre">

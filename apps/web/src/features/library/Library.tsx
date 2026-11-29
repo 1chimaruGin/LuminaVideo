@@ -10,7 +10,9 @@
  * A rail at the side lists Everything, each series and the ready-made series not started yet,
  * and the Library opens on the series worked on last, as its kit (`Kits`). The ready-made
  * characters stand on the Cast shelf after the creator's own (`Ready`), so no Library is empty.
- * @names and a voice for each character come later.
+ *
+ * Each character has an @name (typed in a story, it puts them in), the words that stay the same
+ * in every video, and a voice of their own, heard when a story gives each character theirs.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -34,6 +36,7 @@ import {
   useStudioTracks,
   useTextStyles,
   useUpload,
+  useVoices,
 } from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { laneOfProject, openProject } from '../../app/steps'
@@ -55,7 +58,8 @@ import { Still } from '../../ui/Still'
 import { IconClose, IconUpload } from '../../ui/icons'
 import { PlayerProvider } from '../voice/audio'
 import { Track } from '../voice/Music'
-import { languageGroups } from '../voice/voices'
+import { VoicePick, languageGroups } from '../voice/voices'
+import { spoken } from '../series/told'
 import '../voice/voice.css'
 import './library.css'
 
@@ -393,7 +397,13 @@ export function Library({ s }: { s: Studio }) {
         </div>
       </div>
 
-      <Side opened={opened} items={items} onClose={() => setOpened(null)} onOpen={setOpened} />
+      <Side
+        opened={opened}
+        items={items}
+        language={s.language || 'en'}
+        onClose={() => setOpened(null)}
+        onOpen={setOpened}
+      />
     </PlayerProvider>
   )
 }
@@ -502,7 +512,7 @@ const lookName = (x: LibraryItemOut) => LOOKS.find(([k]) => k === x.look)?.[1] ?
 function lineOf(x: LibraryItemOut): string {
   if (x.state === 'drawing') return 'Drawing…'
   if (x.state === 'failed') return 'Did not finish · draw again'
-  return `${lookName(x)} · ${used(x.uses ?? 0)}`
+  return `${x.handle ? `@${x.handle}` : lookName(x)} · ${used(x.uses ?? 0)}`
 }
 
 const matches = (q: string, ...words: (string | null | undefined)[]) =>
@@ -568,11 +578,14 @@ function PlaceCard({ item, onOpen }: { item: LibraryItemOut; onOpen: () => void 
 function Side({
   opened,
   items,
+  language,
   onClose,
   onOpen,
 }: {
   opened: Opened | null
   items: LibraryItemOut[]
+  /** The Studio's language: the voices a character is offered first. */
+  language: string
   onClose: () => void
   onOpen: (o: Opened) => void
 }) {
@@ -622,7 +635,13 @@ function Side({
             onCancel={redraw ? () => setRedraw(false) : onClose}
           />
         ) : (
-          <Picked key={item!.id} item={item!} onRedraw={() => setRedraw(true)} onGone={onClose} />
+          <Picked
+            key={item!.id}
+            item={item!}
+            language={language}
+            onRedraw={() => setRedraw(true)}
+            onGone={onClose}
+          />
         )}
       </aside>
     </div>,
@@ -630,13 +649,19 @@ function Side({
   )
 }
 
-/** One character or place: its pictures, its name, and what can be done with it. */
+/**
+ * One character or place: its pictures, its name, and what can be done with it. A character's
+ * @name, the words that stay the same and their voice are changed here, saved as they are left;
+ * none of them draws anything again.
+ */
 function Picked({
   item,
+  language,
   onRedraw,
   onGone,
 }: {
   item: LibraryItemOut
+  language: string
   onRedraw: () => void
   onGone: () => void
 }) {
@@ -644,6 +669,8 @@ function Picked({
   const edit = useEditLibraryItem()
   const remove = useDeleteLibraryItem()
   const [name, setName] = useState(item.name)
+  const [handle, setHandle] = useState(item.handle ?? '')
+  const [keep, setKeep] = useState(item.description)
   const [at, setAt] = useState(0)
   const [sure, setSure] = useState(false)
   const names = VIEW_NAMES[kind]
@@ -654,6 +681,22 @@ function Picked({
     if (n && n !== item.name) edit.mutate({ id: item.id, body: { name: n } })
     else setName(item.name)
   }
+  const saveHandle = () => {
+    const h = handle.trim().replace(/^@+/, '')
+    if (!h || h === item.handle) return setHandle(item.handle ?? '')
+    edit.mutate(
+      { id: item.id, body: { handle: h } },
+      {
+        onSuccess: (out) => setHandle(out.handle ?? ''),
+        onError: () => setHandle(item.handle ?? ''),
+      },
+    )
+  }
+  const saveKeep = () => {
+    const k = keep.trim()
+    if (k !== item.description) edit.mutate({ id: item.id, body: { description: k } })
+  }
+  const ready = item.state === 'ready' && item.views.some(Boolean)
   return (
     <>
       <div className="lx-body">
@@ -703,22 +746,61 @@ function Picked({
             }}
           />
           <div className="lx-tags">
+            {kind === 'person' ? (
+              <label className="lx-at" title="Type it in a story to put them in">
+                @
+                <input
+                  value={handle}
+                  maxLength={31}
+                  size={Math.max(4, handle.length + 1)}
+                  aria-label="@name"
+                  spellCheck={false}
+                  onChange={(e) => setHandle(e.target.value.replace(/\s/g, ''))}
+                  onBlur={saveHandle}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                    if (e.key === 'Escape') {
+                      setHandle(item.handle ?? '')
+                      e.currentTarget.blur()
+                    }
+                  }}
+                />
+              </label>
+            ) : null}
             <span>{lookName(item)}</span>
             <span>{item.state === 'drawing' ? 'Drawing…' : used(uses)}</span>
           </div>
         </div>
 
-        {item.description ? (
-          <div className="lx-blk">
-            <span className="lx-lbl">Described as</span>
-            <p className="lx-desc">{item.description}</p>
-          </div>
+        <label className="lx-blk">
+          <span className="lx-lbl">Stays the same</span>
+          <textarea
+            className="lx-desc lx-keep"
+            rows={3}
+            maxLength={600}
+            value={keep}
+            placeholder={
+              kind === 'person'
+                ? 'What never changes: face, hair, clothes, how they carry themselves'
+                : 'What never changes about this place'
+            }
+            onChange={(e) => setKeep(e.target.value)}
+            onBlur={saveKeep}
+          />
+          <small className="lx-hint">
+            {kind === 'person'
+              ? 'Lumina keeps these words and their face, side and full body with them in every video. New words don’t redraw the pictures; Draw again does.'
+              : 'Lumina keeps these words and this picture for every scene set here. New words don’t redraw the picture; Draw again does.'}
+          </small>
+        </label>
+
+        {kind === 'person' ? (
+          <CharacterVoice
+            voice={item.voice ?? null}
+            language={language}
+            onPick={(v) => edit.mutate({ id: item.id, body: { voice: v } })}
+          />
         ) : null}
-        <p className="lx-note">
-          {kind === 'person'
-            ? 'Drawn once, face, side and full body, so every shot keeps the same face, clothes and colours.'
-            : 'Drawn once, so every scene set here looks like the same place.'}
-        </p>
         {edit.error || remove.error ? (
           <p className="lx-problem" role="alert">
             {messageOf(edit.error ?? remove.error)}
@@ -748,7 +830,16 @@ function Picked({
           </div>
         ) : (
           <>
-            <button type="button" className="ui-go" onClick={onRedraw}>
+            {kind === 'person' && ready ? (
+              <a className="ui-go" href={`#/create?story=new&cast=${item.id}`}>
+                Use in a story
+              </a>
+            ) : null}
+            <button
+              type="button"
+              className={kind === 'person' && ready ? 'ui-chip' : 'ui-go'}
+              onClick={onRedraw}
+            >
               Draw again
             </button>
             <button type="button" className="ui-chip" onClick={() => setSure(true)}>
@@ -758,6 +849,50 @@ function Picked({
         )}
       </footer>
     </>
+  )
+}
+
+/**
+ * The voice a character speaks in when a story gives each character their own. Offered in a
+ * language's voices, the Studio's first; kept as the voice, whatever language it was found in.
+ */
+function CharacterVoice({
+  voice,
+  language: first,
+  onPick,
+}: {
+  voice: string | null
+  language: string
+  onPick: (voice: string) => void
+}) {
+  const languages = useLanguages()
+  const [language, setLanguage] = useState(first)
+  const voices = useVoices(language)
+  const offered = (voices.data ?? []).filter((v) => !v.unavailable)
+  return (
+    <div className="lx-blk">
+      <span className="lx-lbl">Their voice</span>
+      <div className="lx-voice">
+        <Select
+          className="tk-selbtn"
+          label="Speaks"
+          value={language}
+          groups={spoken(languages.data ?? [])}
+          onChange={setLanguage}
+        />
+        <VoicePick voices={offered} value={voice} language={language} onPick={onPick} />
+        {voice ? (
+          <button type="button" className="ui-chip" onClick={() => onPick('')}>
+            Remove
+          </button>
+        ) : null}
+      </div>
+      <small className="lx-hint">
+        {voice
+          ? 'Heard when a story gives each character their own voice. Otherwise one voice tells it all.'
+          : 'None yet. Pick one to hear it whenever a story gives each character their own voice.'}
+      </small>
+    </div>
   )
 }
 
@@ -1050,7 +1185,8 @@ function Found({
   onOpen: (x: LibraryItemOut) => void
   onKit: (id: string) => void
 }) {
-  const hit = (x: LibraryItemOut) => matches(q, x.name, x.description, lookName(x))
+  const hit = (x: LibraryItemOut) =>
+    matches(q, x.name, x.handle && `@${x.handle}`, x.description, lookName(x))
   const p = people.filter(hit)
   const pl = places.filter(hit)
   const v = media.filter((m) => matches(q, m.title))
@@ -1065,7 +1201,8 @@ function Found({
         <span>
           <b>Nothing called “{q}”</b>
           <small>
-            Names, descriptions, looks, series, video titles and music are all searched.
+            Names, @names, what stays the same, looks, series, video titles and music are all
+            searched.
           </small>
         </span>
       </div>

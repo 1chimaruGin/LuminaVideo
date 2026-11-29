@@ -110,6 +110,10 @@ class LibraryIn(BaseModel):
     #: Their own photo: it is the face (or the place) as it is, and the other views are drawn
     #: from it. Without one, everything is drawn from `description`.
     photo_asset_id: uuid.UUID | None = None
+    #: A person's @name; made from the name when not given.
+    handle: str | None = Field(default=None, max_length=40)
+    #: The voice they speak in when each character has their own.
+    voice: str | None = Field(default=None, max_length=120)
 
 
 class LibraryEdit(BaseModel):
@@ -120,6 +124,10 @@ class LibraryEdit(BaseModel):
     look: Literal["photo", "anime", "manga", "watercolour"] | None = None
     photo_asset_id: uuid.UUID | None = None
     redraw: bool = False
+    #: A person's new @name.
+    handle: str | None = Field(default=None, max_length=40)
+    #: Their voice; an empty string takes it away.
+    voice: str | None = Field(default=None, max_length=120)
 
 
 class LibraryItemOut(BaseModel):
@@ -135,6 +143,10 @@ class LibraryItemOut(BaseModel):
     state: str
     #: How many videos it is in.
     uses: int = 0
+    #: A person's @name, without the `@`; null for a place.
+    handle: str | None = None
+    #: The voice they speak in when each character has their own; null when not picked.
+    voice: str | None = None
 
 
 class LibraryPriceOut(BaseModel):

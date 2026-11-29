@@ -18,6 +18,7 @@ from lumina.api.deps import (
 from lumina.config import get_settings
 from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene, User
 from lumina.db.models import Plan as PlanRow
+from lumina.domain import handles
 from lumina.domain.assets import AssetKind
 from lumina.domain.plan import Aspect, Recipe, SceneState, Tier
 from lumina.execution import music as music_mod
@@ -294,6 +295,14 @@ async def _new_item(
             ref_asset_ids=[],
         )
     )
+    handle = None
+    if member.kind == "person":
+        taken = await session.scalars(
+            select(LibraryItem.handle).where(
+                LibraryItem.channel_id == channel_id, LibraryItem.handle.is_not(None)
+            )
+        )
+        handle = handles.free(member.name, {h.casefold() for h in taken if h})
     item = LibraryItem(
         channel_id=channel_id,
         kind=member.kind,
@@ -301,6 +310,7 @@ async def _new_item(
         description=member.description.strip(),
         look=look,
         project_id=workshop.id,
+        handle=handle,
     )
     session.add(item)
     await session.flush()

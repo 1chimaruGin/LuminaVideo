@@ -17,7 +17,7 @@
  *   #/create?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
  *   #/create?e=<episode>                     an episode's workspace
  *   #/create?clip=<project>                  a talking avatar's clip (`Clip`)
- *   #/create?story=new[&kind=<genre>][&look=<look>][&topic=…] a Story (`StoryNew`)
+ *   #/create?story=new[&kind=<genre>][&look=<look>][&topic=…][&cast=<library item>] a Story (`StoryNew`)
  *   #/create?explainer=new[&ex=<example>][&topic=…] an Explainer, made like a Home example (`ExplainerNew`)
  *   #/create?ads=new                         an ad from a product photo (`AdsNew`)
  */
@@ -149,6 +149,7 @@ export function Series({ s }: { s: Studio }) {
         kind={place.kind}
         topic={place.topic}
         look={place.look}
+        cast={place.cast}
       />
     )
   else if (place.ads) page = <AdsNew onBack={home} onOpen={(id) => go({ e: id })} />

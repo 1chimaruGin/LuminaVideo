@@ -736,11 +736,20 @@ async def _story_plan(
     chosen), told in one voice unless `each_own`, its pictures still or a few of them moving
     (`motion` "some"), and a Library character's picture as the one they are drawn from."""
     own = await own_voices(session, channel, language)
-    cast = [
-        {**c.model_dump(),
-         "voice": c.voice if c.voice and speak.is_voice(language, c.voice, own=own) else ""}
-        for c in characters
-    ]  # fmt: skip
+
+    async def voice_of(c: StoryCharacterIn) -> str:
+        #: Each their own: the voice picked here, else the one kept with them in the Library.
+        picked = c.voice
+        if not picked and each_own and c.library_item_id:
+            try:
+                item = await session.get(LibraryItem, uuid.UUID(c.library_item_id))
+            except ValueError:
+                item = None
+            if item is not None and item.channel_id == channel.id:
+                picked = item.voice or ""
+        return picked if picked and speak.is_voice(language, picked, own=own) else ""
+
+    cast = [{**c.model_dump(), "voice": await voice_of(c)} for c in characters]
     plan = built_in.story_plan(kind, cast, narrator=narrator, look=look,
                                motion=motion if motion in STORY_MOTION else "stills",
                                seconds=seconds, joke=joke, own_voices=each_own)  # fmt: skip
