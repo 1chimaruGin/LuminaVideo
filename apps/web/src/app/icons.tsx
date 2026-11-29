@@ -61,7 +61,7 @@ export const IconWand = (p: Props) => (
 export const IconCoin = (p: Props) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="9" />
-    <path d="M12 7.5v9M9.5 10a2.5 2.5 0 0 1 2.5-2.5h.5a2 2 0 0 1 0 4h-1a2 2 0 0 0 0 4h.5a2.5 2.5 0 0 0 2.5-2.5" />
+    <path d="M12 6v2M12 16v2M14.8 9.6C14.4 8.6 13.4 8 12 8c-1.6 0-2.8.8-2.8 2s1.2 1.6 2.8 2 2.8.8 2.8 2-1.2 2-2.8 2c-1.4 0-2.4-.6-2.8-1.6" />
   </Icon>
 )
 

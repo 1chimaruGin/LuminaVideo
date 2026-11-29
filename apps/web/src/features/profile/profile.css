@@ -736,6 +736,18 @@
   align-items: flex-start;
   gap: 10px;
 }
+.lv .pf-qr {
+  display: block;
+  flex: none;
+  width: 150px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.lv .pf-kbz-card > .pf-addr {
+  flex: 1 1 220px;
+  min-width: 0;
+}
 .lv .pf-addr {
   display: flex;
   flex-direction: column;
