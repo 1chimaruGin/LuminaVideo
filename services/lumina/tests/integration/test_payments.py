@@ -11,12 +11,13 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.api.main import app
 from lumina.config import get_settings
 from lumina.db.base import get_session
-from lumina.db.models import Channel, Payment, User
+from lumina.db.models import Channel, LedgerEntry, Payment, User
 from lumina.domain.assets import AssetKind
 from lumina.platform import team
 from lumina.state import owners
@@ -223,3 +224,68 @@ async def test_nothing_is_kept_when_the_team_cannot_be_told(api, maker, told, mo
     )
     assert r.status_code == 503
     assert (await api.get("/payments", headers=auth(uid))).json() == []
+
+
+WALLETS = (
+    '[{"coin": "USDT", "network": "TRON (TRC-20)", "address": "TXyz1234567890abcdefghijk"},'
+    ' {"coin": "usdc", "network": "Ethereum (ERC-20)", "address": "0xabc123"}]'
+)
+
+
+async def test_crypto_is_offered_only_once_wallets_are_set(api, told, monkeypatch):
+    r = (await api.get("/payments/packs")).json()
+    assert r["crypto"] == []
+    assert [p["usd_cents"] for p in r["packs"]] == [1_000, 2_900, 9_300]
+    monkeypatch.setattr(get_settings(), "crypto_wallets", WALLETS)
+    r = (await api.get("/payments/packs")).json()
+    assert [(w["id"], w["coin"]) for w in r["crypto"]] == [
+        ("usdt-tron-trc-20", "USDT"),
+        ("usdc-ethereum-erc-20", "USDC"),
+    ]
+    monkeypatch.setattr(get_settings(), "crypto_wallets", "not json")
+    assert (await api.get("/payments/packs")).json()["crypto"] == []
+
+
+async def test_a_crypto_payment_is_checked_like_a_receipt_and_paid_once(
+    api, maker, told, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "crypto_wallets", WALLETS)
+    uid, pic = await _creator(maker)
+    tx = uuid.uuid4().hex * 2
+    body = {
+        "pack": "small",
+        "receipt_asset_id": pic,
+        "method": "crypto",
+        "wallet": "usdt-tron-trc-20",
+        "txid": tx,
+    }
+    bad = await api.post("/payments", json={**body, "txid": "not a tx"}, headers=auth(uid))
+    assert bad.status_code == 400
+    gone = await api.post("/payments", json={**body, "wallet": "btc"}, headers=auth(uid))
+    assert gone.status_code == 409
+    r = await api.post("/payments", json=body, headers=auth(uid))
+    assert r.status_code == 201, r.text
+    paid = r.json()
+    assert (paid["method"], paid["coin"], paid["usd_cents"], paid["kyat"]) == (
+        "crypto", "USDT", 1_000, None,
+    )  # fmt: skip
+    _, caption, _ = told["sent"][-1]
+    assert "USDT · $10 on TRON (TRC-20)" in caption and tx in caption
+
+    async with maker() as s:
+        other = await AssetStore(s).put_bytes(
+            b"\x89PNG\r\n\x1a\n" + uuid.uuid4().bytes, kind=AssetKind.IMAGE, mime="image/png"
+        )
+        await owners.claim(s, uid, [other.id])
+        await s.commit()
+    again = await api.post(
+        "/payments", json={**body, "receipt_asset_id": str(other.id)}, headers=auth(uid)
+    )
+    assert again.status_code == 409, "a transaction pays once, whatever picture comes with it"
+
+    before = await _available(maker, uid)
+    await _press(api, f"ok:{paid['id']}")
+    assert await _available(maker, uid) == before + 1_000
+    async with maker() as s:
+        reasons = await s.scalars(select(LedgerEntry.reason).where(LedgerEntry.user_id == uid))
+        assert "USDT · $10" in list(reasons)

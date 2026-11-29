@@ -267,6 +267,10 @@ class Settings(BaseSettings):
     kbzpay_phone: str = Field(default="", alias="KBZPAY_PHONE")
     kbzpay_name: str = Field(default="", alias="KBZPAY_NAME")
     kbzpay_qr_url: str = Field(default="/pay/kbzpay-qr.jpg", alias="KBZPAY_QR_URL")
+    #: Crypto for buyers outside Myanmar (29 Nov 2026): where USDT and USDC are sent, as JSON —
+    #: `[{"coin": "USDT", "network": "TRON (TRC-20)", "address": "T…"}]`. Checked by the team in
+    #: Telegram like a KBZPay receipt. Empty: crypto is shown as coming soon.
+    crypto_wallets: str = Field(default="", alias="CRYPTO_WALLETS")
 
     stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
     stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")

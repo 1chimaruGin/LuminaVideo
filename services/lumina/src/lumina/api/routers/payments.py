@@ -1,7 +1,8 @@
-"""Buying credits by KBZPay (#35), confirmed by hand.
+"""Buying credits by hand: KBZPay in Myanmar (#35), USDT or USDC from anywhere else.
 
 There is no payment API to call: the creator pays our KBZPay account (its QR or phone number),
-then sends the receipt's picture here. The receipt goes to the team's
+or sends a stablecoin to our wallet, then sends the receipt's picture here (and, for crypto, the
+transaction's id). Card payments wait for an account outside Myanmar. The receipt goes to the team's
 Telegram group with Confirm and Reject buttons; a button press comes back to `/payments/telegram`
 and decides the payment. Confirmed, its credits are one ordinary grant in the ledger, so they
 show in the creator's history like any other ("KBZPay · 45,000 Ks").
@@ -14,6 +15,8 @@ once, under a row lock, however many admins press at the same moment.
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -21,7 +24,7 @@ from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import APIRouter, Header, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -39,15 +42,16 @@ log = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
-#: The packs, as the team priced them (23 Nov 2026): credits, and kyat. One credit is a US cent.
-PACKS: dict[str, tuple[int, int]] = {
-    "small": (1_000, 45_000),
-    "medium": (3_000, 130_000),
-    "large": (10_000, 420_000),
+#: The packs: credits, kyat as the team priced them (23 Nov 2026), and US cents for crypto —
+#: one credit is a US cent, and a bigger pack saves about what it saves in kyat.
+PACKS: dict[str, tuple[int, int, int]] = {
+    "small": (1_000, 45_000, 1_000),
+    "medium": (3_000, 130_000, 2_900),
+    "large": (10_000, 420_000, 9_300),
 }
 #: Why a payment was rejected, as the button says it and as the creator reads it.
 REASONS: dict[str, tuple[str, str]] = {
-    "missing": ("Not received", "We could not find this payment in our KBZPay account."),
+    "missing": ("Not received", "We could not find this payment in our account."),
     "amount": ("Wrong amount", "The amount paid does not match the pack."),
     "unclear": ("Receipt unclear", "The receipt could not be read. Send a clearer picture."),
 }
@@ -61,6 +65,8 @@ class PackOut(BaseModel):
     id: str
     credits: int
     kyat: int
+    #: Its price in US cents, paid in USDT or USDC.
+    usd_cents: int
 
 
 class KbzOut(BaseModel):
@@ -69,15 +75,34 @@ class KbzOut(BaseModel):
     qr_url: str
 
 
+class WalletOut(BaseModel):
+    """Where one stablecoin is sent, on one network."""
+
+    id: str
+    coin: str
+    network: str
+    address: str
+
+
 class PacksOut(BaseModel):
     packs: list[PackOut]
-    #: Where to pay; none while buying is not open on this server.
+    #: Where to pay by KBZPay; none while it is not open on this server.
     kbzpay: KbzOut | None
+    #: Where to send USDT or USDC; empty while crypto is not open.
+    crypto: list[WalletOut] = []
+
+
+#: A transaction's id as wallets and explorers show it: letters and digits, `0x` or not.
+TXID = re.compile(r"^(0x)?[A-Za-z0-9]{16,100}$")
 
 
 class PaymentIn(BaseModel):
     pack: Literal["small", "medium", "large"]
     receipt_asset_id: uuid.UUID
+    method: Literal["kbzpay", "crypto"] = "kbzpay"
+    #: Crypto: which of our wallets it was sent to, and the transaction's id if the creator has it.
+    wallet: str | None = None
+    txid: str | None = Field(default=None, max_length=120)
 
 
 class PaymentOut(BaseModel):
@@ -86,7 +111,10 @@ class PaymentOut(BaseModel):
     code: str
     pack: str
     credits: int
-    kyat: int
+    method: str
+    kyat: int | None
+    usd_cents: int | None
+    coin: str | None
     state: str
     #: Why it was rejected, in the creator's words.
     reason: str | None
@@ -104,7 +132,10 @@ def _out(p: Payment) -> PaymentOut:
         code=_code(p),
         pack=p.pack,
         credits=p.credits,
+        method=p.method,
         kyat=p.kyat,
+        usd_cents=p.usd_cents,
+        coin=p.coin,
         state=p.state,
         reason=REASONS[p.reason][1] if p.reason in REASONS else None,
         created_at=p.created_at,
@@ -112,13 +143,50 @@ def _out(p: Payment) -> PaymentOut:
     )
 
 
-def _open() -> bool:
+def _team() -> bool:
     s = get_settings()
-    return bool(s.kbzpay_phone and s.telegram_bot_token and s.telegram_payments_chat_id)
+    return bool(s.telegram_bot_token and s.telegram_payments_chat_id)
+
+
+def _open() -> bool:
+    return _team() and bool(get_settings().kbzpay_phone)
+
+
+def wallets() -> list[WalletOut]:
+    """Our wallets, from `CRYPTO_WALLETS`; none while the team cannot check a payment, or when
+    the setting cannot be read (logged, so it is noticed)."""
+    raw = get_settings().crypto_wallets.strip()
+    if not raw or not _team():
+        return []
+    try:
+        listed = json.loads(raw)
+        out = []
+        for w in listed:
+            coin, network, address = str(w["coin"]).upper(), str(w["network"]), str(w["address"])
+            if coin not in ("USDT", "USDC") or not network or not address:
+                raise ValueError(f"not a USDT or USDC wallet: {coin}")
+            slug = re.sub(r"[^a-z0-9]+", "-", network.lower()).strip("-")
+            out.append(WalletOut(id=f"{coin.lower()}-{slug}", coin=coin, network=network,
+                                 address=address))  # fmt: skip
+        return out
+    except (ValueError, KeyError, TypeError) as exc:
+        log.error("payments.crypto_wallets.unreadable", error=str(exc))
+        return []
 
 
 def _kyat(n: int) -> str:
     return f"{n:,} Ks"
+
+
+def _usd(cents: int) -> str:
+    return f"${cents // 100}" if cents % 100 == 0 else f"${cents / 100:,.2f}"
+
+
+def _paid(p: Payment) -> str:
+    """What was paid, as the ledger and the team read it: "KBZPay · 45,000 Ks", "USDT · $10"."""
+    if p.method == "crypto":
+        return f"{p.coin} · {_usd(p.usd_cents or 0)}"
+    return f"KBZPay · {_kyat(p.kyat or 0)}"
 
 
 @router.get("/packs", response_model=PacksOut)
@@ -126,12 +194,13 @@ async def packs() -> PacksOut:
     """The packs and where to pay. Public: it is part of the pricing."""
     s = get_settings()
     return PacksOut(
-        packs=[PackOut(id=k, credits=c, kyat=m) for k, (c, m) in PACKS.items()],
+        packs=[PackOut(id=k, credits=c, kyat=m, usd_cents=u) for k, (c, m, u) in PACKS.items()],
         kbzpay=(
             KbzOut(phone=s.kbzpay_phone, name=s.kbzpay_name, qr_url=s.kbzpay_qr_url)
             if _open()
             else None
         ),
+        crypto=wallets(),
     )
 
 
@@ -150,7 +219,19 @@ async def mine(session: Session, user: CurrentUser) -> list[PaymentOut]:
 @router.post("", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
 async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOut:
     """A receipt sent: the payment waits for the team, who are sent the receipt to check."""
-    if not _open():
+    wallet = None
+    txid = None
+    if body.method == "crypto":
+        wallet = next((w for w in wallets() if w.id == body.wallet), None)
+        if wallet is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Paying by crypto is not open yet.")
+        txid = (body.txid or "").strip() or None
+        if txid is not None and not TXID.match(txid):
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "That is not a transaction ID. Copy it from your wallet, or leave it empty.",
+            )
+    elif not _open():
         raise HTTPException(status.HTTP_409_CONFLICT, "Buying credits is not open yet.")
     receipt = await owned_asset(session, body.receipt_asset_id, user, "receipt")
     if receipt.kind != AssetKind.IMAGE or receipt.bytes > MOST_BYTES:
@@ -174,12 +255,23 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
     )
     if seen is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This receipt was already sent.")
-    credits, kyat = PACKS[body.pack]
+    if txid is not None:
+        used = await session.scalar(
+            select(Payment.id).where(Payment.txid == txid, Payment.state != "rejected")
+        )
+        if used is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This transaction was already sent.")
+    credits, kyat, cents = PACKS[body.pack]
     payment = Payment(
         user_id=user.id,
         pack=body.pack,
         credits=credits,
-        kyat=kyat,
+        method=body.method,
+        kyat=kyat if wallet is None else None,
+        usd_cents=cents if wallet is not None else None,
+        coin=wallet.coin if wallet else None,
+        network=wallet.network if wallet else None,
+        txid=txid,
         receipt_asset_id=receipt.id,
         state="waiting",
     )
@@ -187,7 +279,7 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
     try:
         await session.flush()
     except IntegrityError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This receipt was already sent.") from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, "This payment was already sent.") from exc
     channel = await session.scalar(select(Channel.name).where(Channel.user_id == user.id))
     photo = await asyncio.to_thread(blobs().get, receipt.storage_key)
     try:
@@ -211,9 +303,9 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
 
 
 def _caption(p: Payment, channel: str) -> str:
-    return (
-        f"KBZPay · {_kyat(p.kyat)} for {p.credits:,} credits\nFrom: {channel}\nPayment {_code(p)}"
-    )
+    on = f" on {p.network}" if p.network else ""
+    tx = f"\nTransaction: {p.txid}" if p.txid else ""
+    return f"{_paid(p)}{on} for {p.credits:,} credits{tx}\nFrom: {channel}\nPayment {_code(p)}"
 
 
 def _ask(p: Payment) -> team.Buttons:
@@ -308,9 +400,7 @@ async def pressed(
         await team.edit_receipt(group, mid, _caption(payment, channel), _ask(payment))
         return {"ok": True}
     if kind == "ok":
-        await Ledger(session).grant(
-            payment.user_id, Cents(payment.credits), reason=f"KBZPay · {_kyat(payment.kyat)}"
-        )
+        await Ledger(session).grant(payment.user_id, Cents(payment.credits), reason=_paid(payment))
         payment.state = "confirmed"
     elif kind == "why" and reason in REASONS:
         payment.state, payment.reason = "rejected", reason

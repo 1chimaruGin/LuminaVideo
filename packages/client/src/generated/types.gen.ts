@@ -982,11 +982,13 @@ export type PackOut = {
     id: string;
     credits: number;
     kyat: number;
+    usd_cents: number;
 };
 
 export type PacksOut = {
     packs: Array<PackOut>;
     kbzpay: KbzOut | null;
+    crypto?: Array<WalletOut>;
 };
 
 /**
@@ -1005,6 +1007,9 @@ export type PasswordIn = {
 export type PaymentIn = {
     pack: 'small' | 'medium' | 'large';
     receipt_asset_id: string;
+    method?: 'kbzpay' | 'crypto';
+    wallet?: string | null;
+    txid?: string | null;
 };
 
 export type PaymentOut = {
@@ -1012,7 +1017,10 @@ export type PaymentOut = {
     code: string;
     pack: string;
     credits: number;
-    kyat: number;
+    method: string;
+    kyat: number | null;
+    usd_cents: number | null;
+    coin: string | null;
     state: string;
     reason: string | null;
     created_at: string;
@@ -1975,6 +1983,16 @@ export type VoicePriceOut = {
     basic: number;
     standard: number;
     premium: number;
+};
+
+/**
+ * Where one stablecoin is sent, on one network.
+ */
+export type WalletOut = {
+    id: string;
+    coin: string;
+    network: string;
+    address: string;
 };
 
 export type WordIn = {
