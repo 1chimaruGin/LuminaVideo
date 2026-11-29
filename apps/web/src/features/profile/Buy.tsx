@@ -167,6 +167,8 @@ function Sheet({
   const [failed, setFailed] = useState<unknown>(null)
   const [sent, setSent] = useState<PaymentOut | null>(null)
   const w = wallets.find((x) => x.id === wallet) ?? wallets[0]
+  //: One network for every coin (BNB Chain for USDT and USDC): the choice is only the coin.
+  const oneNetwork = new Set(wallets.map((x) => x.network)).size === 1
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -285,7 +287,13 @@ function Sheet({
                   <li>
                     <b>Send the receipt</b>
                     <small>A screenshot of the payment in KBZPay.</small>
-                    <ReceiptPick file={file} onFile={setFile} disabled={sending} what="KBZPay" />
+                    <ReceiptPick
+                      file={file}
+                      onFile={setFile}
+                      disabled={sending}
+                      what="KBZPay"
+                      noun="receipt"
+                    />
                   </li>
                 </ol>
               ) : null}
@@ -306,7 +314,7 @@ function Sheet({
                             aria-checked={x.id === w.id}
                             onClick={() => setWallet(x.id)}
                           >
-                            {x.coin} · {x.network}
+                            {oneNetwork ? x.coin : `${x.coin} · ${x.network}`}
                           </button>
                         ))}
                       </div>
@@ -335,7 +343,13 @@ function Sheet({
                       aria-label="Transaction ID"
                       onChange={(e) => setTxid(e.target.value.replace(/\s/g, ''))}
                     />
-                    <ReceiptPick file={file} onFile={setFile} disabled={sending} what="wallet" />
+                    <ReceiptPick
+                      file={file}
+                      onFile={setFile}
+                      disabled={sending}
+                      what="wallet"
+                      noun="screenshot"
+                    />
                   </li>
                 </ol>
               ) : null}
@@ -356,7 +370,11 @@ function Sheet({
                 {sending ? 'Sending…' : 'Send for checking'}
               </button>
               <small className="pf-mute">
-                {file ? 'The team checks it and adds your credits.' : 'Add the receipt first.'}
+                {file
+                  ? 'The team checks it and adds your credits.'
+                  : method === 'crypto'
+                    ? 'Add the screenshot first.'
+                    : 'Add the receipt first.'}
               </small>
             </footer>
           </>
@@ -425,12 +443,15 @@ function ReceiptPick({
   onFile,
   disabled,
   what,
+  noun,
 }: {
   file: File | null
   onFile: (f: File | null) => void
   disabled: boolean
   /** Where the screenshot is from, for the box's words. */
   what: string
+  /** What the picture is called: a KBZPay receipt, or a wallet's screenshot. */
+  noun: 'receipt' | 'screenshot'
 }) {
   const [over, setOver] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
@@ -457,10 +478,10 @@ function ReceiptPick({
   if (file)
     return (
       <div className="pf-picked">
-        {preview ? <img src={preview} alt="Your receipt" /> : <span className="pf-thumb" />}
+        {preview ? <img src={preview} alt={`Your ${noun}`} /> : <span className="pf-thumb" />}
         <span className="pf-picked-name">
           <b>{file.name}</b>
-          <small>Receipt ready to send</small>
+          <small>{noun === 'receipt' ? 'Receipt' : 'Screenshot'} ready to send</small>
         </span>
         <span className="pf-acts">
           <label className="ui-chip pf-sm pf-change">
@@ -498,7 +519,7 @@ function ReceiptPick({
         <IconUpload />
       </span>
       <span>
-        <b>Upload receipt</b>
+        <b>Upload {noun}</b>
         <small>Choose the {what} screenshot, or drop it here</small>
       </span>
     </label>
