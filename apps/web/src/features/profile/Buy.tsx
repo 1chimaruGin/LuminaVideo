@@ -5,8 +5,9 @@
  * sent. The team checks it in Telegram; the credits arrive when it is confirmed, and a payment
  * waiting or rejected shows at the top of History until then.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { encode } from 'uqr'
 
 import type { PackOut, PacksOut, PaymentOut } from '@lumina/client'
 
@@ -304,6 +305,7 @@ function Sheet({
                     <b>
                       Send {chosen.usd_cents / 100} {w.coin}
                     </b>
+                    <small>Scan the QR in your wallet, or copy the address.</small>
                     {wallets.length > 1 ? (
                       <div className="pf-seg pf-seg-sm" role="radiogroup" aria-label="Coin">
                         {wallets.map((x) => (
@@ -319,12 +321,18 @@ function Sheet({
                         ))}
                       </div>
                     ) : null}
-                    <div className="pf-addr">
-                      <small>
-                        To this {w.coin} address on {w.network}
-                      </small>
-                      <code>{w.address}</code>
-                      <Copy text={w.address} label="Copy address" />
+                    <div className="pf-kbz-card">
+                      <AddressQr
+                        text={w.address}
+                        label={`QR of the ${w.coin} address on ${w.network}`}
+                      />
+                      <div className="pf-addr">
+                        <small>
+                          To this {w.coin} address on {w.network}
+                        </small>
+                        <code>{w.address}</code>
+                        <Copy text={w.address} label="Copy address" />
+                      </div>
                     </div>
                     <small className="pf-warn">
                       Only on {w.network}: sent on another network, it is lost. Fees are yours —{' '}
@@ -431,6 +439,36 @@ function Copy({ text, label }: { text: string; label: string }) {
     >
       {done ? 'Copied' : label}
     </button>
+  )
+}
+
+/**
+ * A wallet address as a QR, made here from the address itself rather than kept as a picture:
+ * it is always sharp, and it can never point somewhere the address beside it does not. Only
+ * the bare address goes in, no network, as the wallets' own QRs do.
+ */
+function AddressQr({ text, label }: { text: string; label: string }) {
+  const d = useMemo(() => {
+    const { data } = encode(text, { ecc: 'M', border: 2 })
+    let path = ''
+    data.forEach((row, y) =>
+      row.forEach((dark, x) => {
+        if (dark) path += `M${x} ${y}h1v1h-1z`
+      }),
+    )
+    return { path, size: data.length }
+  }, [text])
+  return (
+    <svg
+      className="pf-qr"
+      viewBox={`0 0 ${d.size} ${d.size}`}
+      shapeRendering="crispEdges"
+      role="img"
+      aria-label={label}
+    >
+      <rect width={d.size} height={d.size} fill="#fff" />
+      <path d={d.path} fill="#000" />
+    </svg>
   )
 }
 
