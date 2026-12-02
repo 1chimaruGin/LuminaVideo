@@ -940,7 +940,7 @@ function Credits({ balance, onChanged }: { balance: number | null; onChanged: ()
             </section>
           ))}
           {count > SHOWN_ROWS ? (
-            <button type="button" className="pf-more pf-more-sm" onClick={() => setAll((a) => !a)}>
+            <button type="button" className="ui-chip pf-all" onClick={() => setAll((a) => !a)}>
               {all ? 'Show fewer' : `Show all ${count}`}
             </button>
           ) : null}

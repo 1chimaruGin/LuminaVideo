@@ -306,18 +306,19 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* A label: small and square, never the pill a button is. */
 .lv .pf-tag {
   display: inline-flex;
   white-space: nowrap;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 500;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 .lv .pf-tag button {
   color: var(--ink-3);
@@ -417,20 +418,24 @@
 
 /* ---------------------------------------------------------------- credits */
 
+/* Numbers to read: flat on the panel, a line between. Only what can be pressed gets a box. */
 .lv .pf-plan {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0;
+  margin: 20px 0 24px;
 }
 .lv .pf-plan > span {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 4px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  padding: 2px 20px;
+}
+.lv .pf-plan > span:first-child {
+  padding-left: 2px;
+}
+.lv .pf-plan > span + span {
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
 }
 .lv .pf-plan small {
   color: var(--ink-3);
@@ -1018,43 +1023,9 @@
 .lv .pf-costs {
   margin-top: 10px;
 }
-.lv .pf-more {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  padding: 12px 2px;
-  color: var(--ink-2);
-  font-size: 13.5px;
-  text-align: left;
-}
-.lv .pf-more::after {
-  content: '';
-  width: 7px;
-  height: 7px;
-  margin-left: auto;
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-  transition: transform 0.25s var(--ease);
-}
-.lv .pf-more[aria-expanded='true']::after {
-  transform: translateY(1px) rotate(-135deg);
-}
-.lv .pf-more small {
-  color: var(--ink-4);
-  font-size: 12px;
-}
-.lv .pf-more:hover {
-  color: var(--ink);
-}
-.lv .pf-more-sm {
-  justify-content: center;
-  color: var(--ink-3);
-  font-size: 12.5px;
-}
-.lv .pf-more-sm::after {
-  display: none;
+.lv .pf-all {
+  align-self: center;
+  margin-top: 10px;
 }
 /* "What things cost": a row that opens, drawn as one. */
 .lv .pf-toggle {
@@ -1393,11 +1364,8 @@
     grid-column: 1 / -1;
     justify-content: flex-start;
   }
-  .lv .pf-plan {
-    gap: 8px;
-  }
   .lv .pf-plan > span {
-    padding: 11px 12px;
+    padding: 2px 12px;
   }
   .lv .pf-plan b {
     font-size: 18px;
