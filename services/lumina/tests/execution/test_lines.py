@@ -352,3 +352,74 @@ def test_words_stay_on_the_source_clock_when_a_line_moves_onto_the_voice() -> No
 
 def test_a_line_read_from_a_file_has_no_words() -> None:
     assert Segment("Yes.", 0, 900).words == ()
+
+
+def test_a_tail_heard_long_after_the_sentence_is_the_next_speakers() -> None:
+    """Paraformer at 1:15 (15 November): "来" opens "来晚了，肉没了", but the punctuation model,
+    which reads text and hears no pause, wrote "招待来。晚了". As a tail it went back 5.9 s
+    onto "…招待", and that subtitle stayed up through the silence."""
+    words = [
+        Word("那", 77_360, 77_580),
+        Word("我", 77_580, 77_700),
+        Word("就", 77_700, 77_840),
+        Word("好", 77_840, 77_940),
+        Word("好", 77_940, 78_190),
+        Word("招", 78_200, 78_340),
+        Word("待，", 78_340, 78_480),
+        Word("招", 78_480, 78_640),
+        Word("待", 78_640, 78_890),
+        Word("来。", 84_780, 84_940),
+        Word("晚", 84_940, 85_060),
+        Word("了", 85_060, 85_260),
+        Word("肉", 85_260, 85_420),
+        Word("没", 85_420, 85_540),
+        Word("了。", 85_540, 85_790),
+    ]
+    out = lines.group(words, get_pack("zh"))
+    assert out[0].text == "那我就好好招待，招待"
+    assert out[0].end_ms == 78_890, "off the screen when the speaker stops, not 6 s later"
+    assert all("来" not in s.text or s.start_ms >= 84_780 for s in out)
+
+
+def test_a_character_timed_two_seconds_late_still_finishes_its_word() -> None:
+    """The same video at 4:48: "我洗洗", the second "洗" timed 2.0 s late, on the next speaker's
+    first word. Decoded on its own, the audio before the pause says "洗洗": it goes back,
+    since 2.0 s is inside `TAIL_GAP_MS`."""
+    words = [
+        Word("让", 287_000, 287_200),
+        Word("个", 287_200, 287_350),
+        Word("地", 287_350, 287_500),
+        Word("儿", 287_500, 287_600),
+        Word("我", 287_600, 287_720),
+        Word("洗", 287_720, 288_010),
+        Word("洗。", 290_040, 290_200),
+        Word("哎", 290_340, 290_500),
+        Word("呦。", 290_500, 290_800),
+    ]
+    out = lines.group(words, get_pack("zh"))
+    assert out[0].text == "让个地儿我洗洗。"
+
+
+def test_a_line_heard_over_silence_is_dropped() -> None:
+    """A speech model writes words into a pause — "民生" in a gap 41 dB quieter than the lines
+    either side — and translated, it became a caption over nothing."""
+    said = [
+        Segment("又闯祸了。", 500, 800),
+        Segment("民生。", 2_700, 800),
+        Segment("告状了。", 4_500, 800),
+    ]
+    out = lines.fit(said, voice((500, 1_300), (4_500, 5_300)))
+    assert [s.text for s in out] == ["又闯祸了。", "告状了。"]
+
+
+def test_a_word_timed_just_off_the_voice_is_kept() -> None:
+    """The trailing word of a sentence cut in two, timed a little after the voice ends: within
+    the reach an edge may move, so it is speech, not an invention."""
+    out = lines.fit([Segment("娇。", 2_000 + lines.SNAP_MS - 40, 600)], voice((1_000, 2_000)))
+    assert [s.text for s in out] == ["娇。"]
+
+
+def test_a_line_past_what_was_measured_is_never_judged() -> None:
+    said = [Segment("one", 1_000, 800), Segment("late", 7_000, 800)]
+    out = lines.fit(said, voice((1_000, 1_800)))
+    assert [s.text for s in out] == ["one", "late"]
