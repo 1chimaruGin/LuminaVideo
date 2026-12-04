@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -12,7 +13,7 @@ from lumina.intelligence.languages import LanguagePack, get_pack
 from lumina.platform.ai import hearing
 from lumina.platform.ai.hearing import Hears, NoSpeechError
 from lumina.transcript.cleanup import NO_SPEECH
-from lumina.transcript.lines import Heard, Segment
+from lumina.transcript.lines import Heard, Segment, Word
 
 log = structlog.get_logger(__name__)
 
@@ -37,6 +38,10 @@ class HostedWhisper:
     reads as speech. Its first words landed 0.02 s from Gemini's measured ones, with one line
     in a hundred over 0.3 s out (1111-1902, 13 November). Asked for in the same request, at
     no extra cost. Only the start: the end was not measured, and stays the segment's.
+
+    The words stay on the line too (`_spelled`), so a line Whisper heard can be cut where a
+    second speaker starts (`turns`) and its words deleted in the editor at the moment they were
+    said, as Gemini's and Scribe's can.
     """
 
     name = "whisper"
@@ -110,21 +115,67 @@ _WORD_SLACK_S = 0.05
 
 def _started(seg: dict[str, Any], words: list[dict[str, Any]]) -> Segment:
     """A Whisper segment as a line that starts at its first word, not at the end of the
-    pause before it (see `HostedWhisper`). A segment with no word inside it — a provider that
-    ignored the request for words — keeps its own start. Never later than its own end."""
+    pause before it (see `HostedWhisper`), and carries its words. A segment with no word inside
+    it — a provider that ignored the request for words — keeps its own start, and no words.
+    Never later than its own end."""
     start = float(seg.get("start", 0))
     end = float(seg.get("end", 0))
-    first = next(
-        (
-            float(w["start"])
-            for w in words
-            if start - _WORD_SLACK_S <= float(w.get("start", -1)) < end
-        ),
-        start,
-    )
+    text = str(seg.get("text", ""))
+    inside = [w for w in words if start - _WORD_SLACK_S <= float(w.get("start", -1)) < end]
+    first = float(inside[0]["start"]) if inside else start
     begin = min(max(first, start), end)
     return Segment(
-        text=str(seg.get("text", "")),
+        text=text,
         start_ms=round(begin * 1000),
         duration_ms=round((end - begin) * 1000),
+        words=_spelled(text, inside),
     )
+
+
+def _spelled(text: str, words: list[dict[str, Any]]) -> tuple[Word, ...]:
+    """`words`, each written as the line writes it and timed as Whisper timed it — or none,
+    when they do not spell the line.
+
+    Whisper's words come without the line's punctuation ("All", "right", "thank", "you" for
+    "All right, thank you."), and a line cut in two is written from its words
+    (`lines.cut_before`), so taken as they come a cut line would lose its commas and full stops.
+    Each word is given its own stretch of the line instead: from its first letter to the next
+    word's, the punctuation after it included, an opening quote or bracket handed on to the
+    word it opens. Matched by letters and digits alone, case ignored; a word that is not where
+    the line says it should be — a stray from the next segment, a number written two ways —
+    means none of them is trusted, and the line is kept whole, as it was before it had words.
+    """
+    starts: list[int] = []
+    at = 0
+    for w in words:
+        bare = _letters(str(w.get("word", "")))
+        if not bare:
+            return ()
+        while at < len(text) and not _letters(text[at]):
+            at += 1
+        starts.append(at)
+        for ch in bare:
+            while at < len(text) and not _letters(text[at]):
+                at += 1
+            if at >= len(text) or _letters(text[at]) != ch:
+                return ()
+            at += 1
+    if not starts or _letters(text[at:]):
+        return ()
+    ends = [*starts[1:], len(text)]
+    spans = [text[a:b] for a, b in zip(starts, ends, strict=True)]
+    spans[0] = text[: starts[0]] + spans[0]
+    for i in range(len(spans) - 1):
+        head, gap, opener = spans[i].rpartition(" ")
+        if gap and opener and not _letters(opener):
+            spans[i], spans[i + 1] = head, opener + spans[i + 1]
+    out: list[Word] = []
+    for span, w in zip(spans, words, strict=True):
+        a = round(float(w.get("start", 0)) * 1000)
+        out.append(Word(span.strip(), a, max(a, round(float(w.get("end", 0)) * 1000))))
+    return tuple(out)
+
+
+def _letters(text: str) -> str:
+    """The letters, digits and marks of `text`, lowered: what a word and its line are matched by."""
+    return "".join(ch.lower() for ch in text if unicodedata.category(ch)[0] in "LNM")
