@@ -95,9 +95,10 @@ class HostedWhisper:
             reply = await hearing.sent(send, engine=self.label)
 
         said = reply.json()
+        segments = said.get("segments", [])
         out = [
-            _started(seg, said.get("words") or [])
-            for seg in said.get("segments", [])
+            line
+            for seg, line in zip(segments, _lines(segments, said.get("words") or []), strict=True)
             # The model's own verdict on whether anyone was speaking — Whisper's alone, so read
             # here; what any engine invents is `lines.finish`'s. Over a music bed it runs high
             # while the words still look confident, which is exactly the case a reader cannot
@@ -109,30 +110,85 @@ class HostedWhisper:
 
 
 #: How far before a segment's start its first word may begin and still be its own: the two
-#: are rounded separately, to hundredths of a second.
+#: are rounded separately, to hundredths of a second. Only for a segment whose words could not
+#: be found by their letters (`_owned`).
 _WORD_SLACK_S = 0.05
+#: How far, in letters, a segment's words are looked for around where they should be: just
+#: after the last segment's, or — past a segment whose words were not found — where they would
+#: have ended. Behind by a little, since a segment written one way and spoken another ("Today
+#: I 100 percent" over the words "Today I'm 100 percent") is not quite its own length; ahead by
+#: more, for one the words skip. Never so far that a short line is matched to a later
+#: "Thank you."
+_BEHIND, _AHEAD = 40, 200
 
 
-def _started(seg: dict[str, Any], words: list[dict[str, Any]]) -> Segment:
+def _lines(segments: list[dict[str, Any]], words: list[dict[str, Any]]) -> list[Segment]:
+    """Whisper's segments as lines, in order: each starting at its first word (`_started`) and
+    carrying its words, given out by `_owned`."""
+    return [
+        _started(seg, words, own)
+        for seg, own in zip(segments, _owned(segments, words), strict=True)
+    ]
+
+
+def _owned(
+    segments: list[dict[str, Any]], words: list[dict[str, Any]]
+) -> list[list[dict[str, Any]]]:
+    """Each segment's own words, found by their letters rather than their times.
+
+    The two are timed separately and do not agree: on a NASA briefing a line's first word began
+    before its segment on most lines ("Well," at 1.70 s, its segment at 2.00 s), so taken by
+    time it went to the line before and neither line's words spelled it — 92 of 135 lines lost
+    their words (6 December). Segments and words come in one order, so a segment's words are
+    the run whose letters are its letters, starting at a word, ending at one, near where the
+    last one's ended. They are not quite one decode — now and then a segment's text and its
+    words differ by a word — and such a segment gets none.
+    """
+    kept = [w for w in words if _letters(str(w.get("word", "")))]
+    stream = ""
+    starts: dict[int, int] = {}
+    for i, w in enumerate(kept):
+        starts[len(stream)] = i
+        stream += _letters(str(w["word"]))
+    starts[len(stream)] = len(kept)
+    out: list[list[dict[str, Any]]] = []
+    done = 0  # where the last segment found ended: its words are not looked at again
+    due = 0  # where the next segment's words should start
+    for seg in segments:
+        bare = _letters(str(seg.get("text", "")))
+        at = stream.find(bare, max(done, due - _BEHIND)) if bare else -1
+        while (
+            at != -1 and at <= due + _AHEAD and (at not in starts or at + len(bare) not in starts)
+        ):
+            at = stream.find(bare, at + 1)
+        if at == -1 or at > due + _AHEAD:
+            out.append([])
+            due += len(bare)
+            continue
+        out.append(kept[starts[at] : starts[at + len(bare)]])
+        done = due = at + len(bare)
+    return out
+
+
+def _started(
+    seg: dict[str, Any], words: list[dict[str, Any]], own: list[dict[str, Any]]
+) -> Segment:
     """A Whisper segment as a line that starts at its first word, not at the end of the
-    pause before it (see `HostedWhisper`), and carries its words. A segment with no word inside
-    it — a provider that ignored the request for words — keeps its own start, and no words.
-    Never later than its own end."""
+    pause before it (see `HostedWhisper`), and carries `own`, its words. A segment whose words
+    were not found starts at the first of `words` timed inside it, and carries none; one with
+    no word at all — a provider that ignored the request for words — keeps its own start.
+    Never earlier than its own start, never later than its own end."""
     start = float(seg.get("start", 0))
     end = float(seg.get("end", 0))
     text = str(seg.get("text", ""))
-    inside = [w for w in words if start - _WORD_SLACK_S <= float(w.get("start", -1)) < end]
+    inside = own or [w for w in words if start - _WORD_SLACK_S <= float(w.get("start", -1)) < end]
     first = float(inside[0]["start"]) if inside else start
     begin = min(max(first, start), end)
-    return Segment(
-        text=text,
-        start_ms=round(begin * 1000),
-        duration_ms=round((end - begin) * 1000),
-        words=_spelled(text, inside),
-    )
+    line = Segment(text, round(begin * 1000), round((end - begin) * 1000))
+    return Segment(line.text, line.start_ms, line.duration_ms, _spelled(text, own, line))
 
 
-def _spelled(text: str, words: list[dict[str, Any]]) -> tuple[Word, ...]:
+def _spelled(text: str, words: list[dict[str, Any]], line: Segment) -> tuple[Word, ...]:
     """`words`, each written as the line writes it and timed as Whisper timed it — or none,
     when they do not spell the line.
 
@@ -144,6 +200,9 @@ def _spelled(text: str, words: list[dict[str, Any]]) -> tuple[Word, ...]:
     word it opens. Matched by letters and digits alone, case ignored; a word that is not where
     the line says it should be — a stray from the next segment, a number written two ways —
     means none of them is trusted, and the line is kept whole, as it was before it had words.
+
+    Timed inside `line` and in order: Whisper times a word now and then before the one ahead
+    of it ("I" at 4.10 s after "it." at 4.44 s), or before its segment begins.
     """
     starts: list[int] = []
     at = 0
@@ -170,9 +229,12 @@ def _spelled(text: str, words: list[dict[str, Any]]) -> tuple[Word, ...]:
         if gap and opener and not _letters(opener):
             spans[i], spans[i + 1] = head, opener + spans[i + 1]
     out: list[Word] = []
+    floor = line.start_ms
     for span, w in zip(spans, words, strict=True):
-        a = round(float(w.get("start", 0)) * 1000)
-        out.append(Word(span.strip(), a, max(a, round(float(w.get("end", 0)) * 1000))))
+        a = min(max(round(float(w.get("start", 0)) * 1000), floor), line.end_ms)
+        b = min(max(round(float(w.get("end", 0)) * 1000), a), line.end_ms)
+        out.append(Word(span.strip(), a, b))
+        floor = a
     return tuple(out)
 
 
