@@ -61,6 +61,13 @@ GAP_MS = 80
 TAIL_CHARS = 8
 STRANDED_CHARS = 6
 STRANDED_GAP_MS = 1_500
+#: How long after its sentence a tail may be heard and still go back to it. A drift at a
+#: breath is a second or two — Gemini's Burmese "သိလား။" 1.6 s on — and longer is someone else
+#: speaking. Without it, "来。" of the next speaker's "来晚了，肉没了" went back 5.9 s onto
+#: "…招待", and that subtitle stayed up through the silence; so did tails 4.1 and 7.8 s on in
+#: the same video (15 November). Each was settled by decoding the audio either side of the
+#: pause on its own.
+TAIL_GAP_MS = 3_000
 #: Two subtitles closer than this are chained: the first stays until just before the next,
 #: rather than blinking off for a moment nobody can use.
 CHAIN_MS = 250
@@ -255,16 +262,59 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
     return out
 
 
+#: The shortest part a line is cut into at a change of speaker. A reply of one or two
+#: characters — "放心", "嗯" — is that short, and is a subtitle of its own.
+SHORTEST_TURN_MS = 300
+
+
+def cut_before(line: Segment, at: int, pack: LanguagePack | None) -> tuple[Segment, Segment] | None:
+    """`line` in two before its `at`th word — where another speaker starts — or None when
+    either part would be shorter than `SHORTEST_TURN_MS` or `at` is not inside the line.
+
+    The cut is at that word's start; the first part ends `GAP_MS` before it, so the change of
+    subtitle shows. The outer edges stay where `fit` put them, on the voice.
+    """
+    if not 0 < at < len(line.words):
+        return None
+    spaced = pack.typography.space_between_units if pack else None
+    head, tail = line.words[:at], line.words[at:]
+    cut = tail[0].start_ms
+    first = Segment(_join(head, spaced), line.start_ms, cut - GAP_MS - line.start_ms, head)
+    second = Segment(_join(tail, spaced), cut, line.end_ms - cut, tail)
+    if min(first.duration_ms, second.duration_ms) < SHORTEST_TURN_MS:
+        return None
+    return first, second
+
+
 def fit(lines: Sequence[Segment], voice: np.ndarray | None) -> list[Segment]:
     """Lines onto the voice, then spaced the way subtitles are.
 
     `voice` says whether someone is speaking, one answer per `WINDOW_MS` — `speech.speaking`
     in the pipeline. None keeps the engine's own edges and only spaces them.
+
+    A line with no voice under it at all, nor within `SNAP_MS` of either edge, is dropped
+    (`unvoiced`): it is what a speech model writes over silence — a word heard in a pause 41 dB
+    quieter than the lines either side of it, which translation then made a fluent caption
+    over nothing, four times in one episode (23 November).
     """
     ordered = sorted(lines, key=lambda s: s.start_ms)
     if voice is not None and voice.any():
-        ordered = _onto_speech(ordered, voice)
+        ordered = _onto_speech([s for s in ordered if not unvoiced(s, voice)], voice)
     return _spaced(ordered)
+
+
+def unvoiced(line: Segment, frames: np.ndarray) -> bool:
+    """Whether no one is speaking anywhere under `line`, or within `SNAP_MS` of its edges.
+
+    The reach is the one an edge may move to meet the voice, so a real word the engine timed a
+    little off the speech — the trailing "娇" of a sentence cut in two — still touches it and is
+    kept. Music partly reads as voice to the loudness detector, so a lyric over a song is kept
+    too; only silence drops a line. A line past the end of what was measured is never judged.
+    """
+    reach = SNAP_MS // WINDOW_MS
+    a = max(0, line.start_ms // WINDOW_MS - reach)
+    b = line.end_ms // WINDOW_MS + reach + 1
+    return a < len(frames) and not frames[a:b].any()
 
 
 def _onto_speech(lines: list[Segment], frames: np.ndarray) -> list[Segment]:
@@ -352,7 +402,11 @@ def _mended(
         if not run or not before or _ends(before[-1].text, enders) or not spaceless(run):
             continue
         k = next((k for k, w in enumerate(run) if _ends(w.text, enders)), None)
-        if k is not None and seen("".join(w.text for w in run[: k + 1])) <= TAIL_CHARS:
+        if (
+            k is not None
+            and seen("".join(w.text for w in run[: k + 1])) <= TAIL_CHARS
+            and run[0].start_ms - before[-1].end_ms <= TAIL_GAP_MS
+        ):
             before.extend(run[: k + 1])
             out[i] = run[k + 1 :]
     for i in range(len(out) - 1):

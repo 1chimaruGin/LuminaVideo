@@ -35,7 +35,7 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
 from lumina.execution.transcribe import AUTO
-from lumina.intelligence import footage, recap, translate
+from lumina.intelligence import footage, recap, translate, turns
 from lumina.intelligence.languages import detect, detect_all, get_pack, split_sentences
 from lumina.intelligence.moments import said
 from lumina.state import channels
@@ -204,14 +204,17 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """
     asset = await _video(ctx, ask)
     duration = asset.duration_ms or 0
+    listen = _listen_payload(project, ask, asset)
     try:
-        heard = await stages.transcribe(
-            ctx, {**_listen_payload(project, ask, asset), "audio": source.audio}
-        )
+        heard = await stages.transcribe(ctx, {**listen, "audio": source.audio})
     except subtitles.UnreadableSubtitlesError as exc:
         raise StepFailedError(str(exc)) from exc
 
     lines = heard["lines"]
+    if not ask.transcript_asset_id:
+        #: Two speakers heard as one line, with no pause between, are made two lines. Not a
+        #: creator's own subtitle file: its lines are theirs.
+        lines = await turns.split(lines, language=str(listen["language"]))
     if spec(project.recipe).writes_over_source:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
