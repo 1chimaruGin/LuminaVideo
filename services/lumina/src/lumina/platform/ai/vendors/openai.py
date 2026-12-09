@@ -108,21 +108,23 @@ class GPT:
                 "strict": False,
             },
         }
-        said, model = await _chat(request)
+        said, model, finish = await _chat(request)
         try:
             value = schema.model_validate_json(said) if said.strip() else None
         except ValidationError:
             value = None
-        return Answer(value, model)
+        #: "length": stopped at `max_completion_tokens`, reasoning included — the answer is
+        #: unfinished JSON, or none. Said so, as Claude and Gemini say it (`Answer.cut_off`).
+        return Answer(value, model, cut_off=finish == "length")
 
     async def text(self, ask: Ask) -> Answer[str]:
-        said, model = await _chat(self._request(ask))
-        return Answer(said, model)
+        said, model, finish = await _chat(self._request(ask))
+        return Answer(said, model, cut_off=finish == "length")
 
 
-async def _chat(request: dict[str, Any]) -> tuple[str, str]:
-    """One chat completion: the answer's text and the model that wrote it. A refusal is an
-    empty answer, which callers treat as nothing usable."""
+async def _chat(request: dict[str, Any]) -> tuple[str, str, str]:
+    """One chat completion: the answer's text, the model that wrote it, and why it stopped
+    (`finish_reason`). A refusal is an empty answer, which callers treat as nothing usable."""
     async with httpx.AsyncClient(timeout=TEXT_TIMEOUT_S) as http:
         reply = await http.post(
             CHAT_URL,
@@ -138,8 +140,13 @@ async def _chat(request: dict[str, Any]) -> tuple[str, str]:
             response=reply,
         )
     body = reply.json()
-    message = (body.get("choices") or [{}])[0].get("message") or {}
-    return message.get("content") or "", str(body.get("model") or request["model"])
+    choice = (body.get("choices") or [{}])[0]
+    message = choice.get("message") or {}
+    return (
+        message.get("content") or "",
+        str(body.get("model") or request["model"]),
+        str(choice.get("finish_reason") or ""),
+    )
 
 
 class OpenAIVoice:

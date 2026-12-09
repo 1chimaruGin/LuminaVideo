@@ -59,6 +59,15 @@ def get_pack(code: str) -> LanguagePack:
         raise UnsupportedLanguageError(code) from None
 
 
+def endonym_of(code: str) -> str:
+    """A language's own name, for a message a person reads. Falls back to the code for one
+    with no pack, which only happens in an error path that is already going wrong."""
+    try:
+        return get_pack(code).endonym
+    except Exception:
+        return code
+
+
 def supported() -> list[str]:
     return sorted(_PACKS)
 
@@ -217,6 +226,7 @@ __all__ = [
     "LanguagePack",
     "UnsupportedLanguageError",
     "detect",
+    "endonym_of",
     "get_pack",
     "packs",
     "prompt_name",

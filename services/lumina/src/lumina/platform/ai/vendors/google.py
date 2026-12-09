@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -220,26 +221,31 @@ class Gemini:
     async def structured[T: BaseModel](self, ask: Ask, schema: type[T]) -> Answer[T]:
         config = _config(ask, schema)
         if ask.stream:
-            said, version = await streamed(_contents(ask), config)
+            said = await _streamed(_contents(ask), config)
             try:
-                value = schema.model_validate_json(said) if said.strip() else None
+                value = schema.model_validate_json(said.text) if said.text.strip() else None
             except ValidationError:
                 value = None
-            return Answer(value, version or _model())
+            return Answer(value, said.version or _model(), cut_off=said.cut_off)
         response = await _generate(ask, config)
         parsed = response.parsed
         return Answer(
             parsed if isinstance(parsed, schema) else None,
             getattr(response, "model_version", None) or _model(),
+            cut_off=_ran_out(response),
         )
 
     async def text(self, ask: Ask) -> Answer[str]:
         config = _config(ask, None)
         if ask.stream:
-            said, version = await streamed(_contents(ask), config)
-            return Answer(said, version or _model())
+            said = await _streamed(_contents(ask), config)
+            return Answer(said.text, said.version or _model(), cut_off=said.cut_off)
         response = await _generate(ask, config)
-        return Answer(response.text or "", getattr(response, "model_version", None) or _model())
+        return Answer(
+            response.text or "",
+            getattr(response, "model_version", None) or _model(),
+            cut_off=_ran_out(response),
+        )
 
 
 async def streamed(contents: Any, config: Any) -> tuple[str, str | None]:
@@ -252,6 +258,22 @@ async def streamed(contents: Any, config: Any) -> tuple[str, str | None]:
     finished in under a minute. A stall that still happens is tried once more; the second
     `httpx.TransportError` goes to the caller, which knows what to tell the creator.
     """
+    said = await _streamed(contents, config)
+    return said.text, said.version
+
+
+@dataclass(frozen=True, slots=True)
+class _Said:
+    """A streamed answer: its text, the model version that wrote it, and whether it stopped at
+    the output limit rather than finishing (`Answer.cut_off`)."""
+
+    text: str
+    version: str | None
+    cut_off: bool
+
+
+async def _streamed(contents: Any, config: Any) -> _Said:
+    """`streamed`, with whether the answer was cut off — which `structured` passes on."""
     for attempt in range(1, STREAM_ATTEMPTS + 1):
         try:
             return await _stream_once(contents, config)
@@ -262,9 +284,10 @@ async def streamed(contents: Any, config: Any) -> tuple[str, str | None]:
     raise AssertionError("unreachable")  # pragma: no cover
 
 
-async def _stream_once(contents: Any, config: Any) -> tuple[str, str | None]:
+async def _stream_once(contents: Any, config: Any) -> _Said:
     parts: list[str] = []
     version: str | None = None
+    cut_off = False
     made = client(STREAM_TIMEOUT_S)
     stream = await made.aio.models.generate_content_stream(
         model=_model(), contents=contents, config=config
@@ -272,7 +295,18 @@ async def _stream_once(contents: Any, config: Any) -> tuple[str, str | None]:
     async for chunk in stream:
         parts.append(chunk.text or "")
         version = getattr(chunk, "model_version", None) or version
-    return "".join(parts), version
+        #: The reason comes on the last piece; any piece saying it is enough.
+        cut_off = cut_off or _ran_out(chunk)
+    return _Said("".join(parts), version, cut_off)
+
+
+def _ran_out(response: Any) -> bool:
+    """Whether Gemini stopped at its output limit (`MAX_TOKENS`) rather than finishing. The
+    limit is Gemini's own — no `max_output_tokens` is sent, so `Ask.max_tokens` (Claude's and
+    OpenAI's) does not tighten it — but a long enough answer still reaches it."""
+    candidates = getattr(response, "candidates", None) or []
+    reason = getattr(candidates[0], "finish_reason", None) if candidates else None
+    return reason is not None and str(getattr(reason, "name", reason)) == "MAX_TOKENS"
 
 
 async def _generate(ask: Ask, config: Any) -> Any:

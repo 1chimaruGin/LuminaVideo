@@ -60,6 +60,29 @@ def test_a_rate_limit_is_still_busy_and_retried() -> None:
     assert failures.transient(PER_MINUTE) is True
 
 
+#: Word for word what Gemini answered on 12 Nov 2026, when the prepaid balance ran out.
+PREPAID_EMPTY = ClientError(
+    402,
+    {
+        "error": {
+            "code": 402,
+            "message": "Your prepayment credits are depleted. Please go to AI Studio at "
+            "https://ai.studio/projects to manage your project and billing.",
+            "status": "RESOURCE_EXHAUSTED",
+        }
+    },
+)
+
+
+def test_an_empty_prepaid_balance_is_a_spent_allowance_not_an_outage() -> None:
+    status, sentence, event = failures.explain(PREPAID_EMPTY)
+    assert (status, event) == (503, "AI.quota")
+    assert "reached its usage limit" in sentence
+    assert "Try again in a moment" not in sentence
+    assert failures.public(PREPAID_EMPTY) == sentence
+    assert failures.transient(PREPAID_EMPTY) is False
+
+
 def test_an_empty_claude_balance_says_so() -> None:
     _, sentence, event = failures.explain(_claude(400, "Your credit balance is too low"))
     assert event == "writing.quota"

@@ -148,15 +148,29 @@ class _Counting(_Checked):
 
 async def test_a_long_track_is_split_into_batches() -> None:
     """A thousand-line subtitle track in one request truncates and loses the lot."""
-    from lumina.intelligence.translate import BATCH
+    from lumina.intelligence.translate import batch_size
 
+    size = batch_size()
     engine = _Counting()
     lines = [f"line {i}" for i in range(1000)]
     out = await engine.translate(lines, source="en", target="my")
 
     assert out == [f"MY:line {i}" for i in range(1000)]
-    assert len(engine.batches) == 1000 // BATCH + (1 if 1000 % BATCH else 0)
-    assert all(len(b) <= BATCH for b in engine.batches)
+    assert len(engine.batches) == 1000 // size + (1 if 1000 % size else 0)
+    assert all(len(b) <= size for b in engine.batches)
+
+
+async def test_the_batch_size_and_its_room_follow_the_setting(monkeypatch) -> None:
+    """`TRANSLATE_BATCH` sets the lines per request, and the answer's room grows with it —
+    the 16,000 every batch had was too little for 80 Burmese lines with thinking."""
+    from lumina.config import get_settings
+    from lumina.intelligence import translate
+
+    monkeypatch.setattr(get_settings(), "translate_batch", 100)
+    engine = _Counting()
+    await engine.translate([f"line {i}" for i in range(250)], source="en", target="my")
+    assert [len(b) for b in engine.batches] == [100, 100, 50]
+    assert max(16_000, 100 * translate.TOKENS_PER_LINE) == 40_000
 
 
 async def test_a_repeated_line_is_translated_once() -> None:

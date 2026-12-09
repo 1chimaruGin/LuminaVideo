@@ -59,7 +59,8 @@ class Ask:
     #: Gemini: sampling temperature. Claude and OpenAI run at their defaults (OpenAI's reasoning
     #: models refuse any other).
     temperature: float | None = None
-    #: Gemini: collect the answer as it is written. See `vendors.google.streamed` for why.
+    #: Collect the answer as it is written. Gemini: see `vendors.google.streamed` for why.
+    #: Claude: what lets `max_tokens` go past what one unstreamed response may take.
     stream: bool = False
     #: Gemini: the request deadline in seconds. None is the client's default.
     timeout_s: int | None = None
@@ -74,6 +75,10 @@ class Answer[T]:
     #: The model that answered, as the vendor names it. An alias like `gemini-flash-latest`
     #: resolves to a dated version here, which is the only record of a quality change.
     model: str
+    #: It stopped at `max_tokens` rather than finishing: what was asked was too much for one
+    #: answer, and asking for less is the remedy — not asking the same again, and not reading
+    #: the empty `value` as a refusal.
+    cut_off: bool = False
 
 
 class TextModel(Protocol):

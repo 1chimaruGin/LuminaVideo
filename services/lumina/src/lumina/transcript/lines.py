@@ -25,9 +25,11 @@ So, in order:
 
 from __future__ import annotations
 
+import itertools
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -286,6 +288,55 @@ def cut_before(line: Segment, at: int, pack: LanguagePack | None) -> tuple[Segme
     return first, second
 
 
+def at_sentences(lines: list[dict[str, Any]], pack: LanguagePack | None) -> list[dict[str, Any]]:
+    """Each heard line cut after every sentence end inside it, by its words' timing — for a
+    lane whose translation joins pieces of one sentence back together (`joins.runs`).
+
+    `group` keeps a sentence end that comes very early in a line — "对。" with the next
+    sentence straight after it — inside the line, so as not to leave a one-word subtitle. On a
+    lane that joins, that piece goes back onto the words before it, and keeping it there glued
+    the end of one sentence to the start of another: a remark about a couple and the
+    attendant's directions to their room became one line (27 November). The pause cannot be
+    trusted to say so: the engine had none there, and three seconds inside a word before it.
+
+    The first part ends at its last word; the second starts at its first. A line with no timed
+    words, or with nothing said after its sentence end, is left whole. Keys other than the
+    text, its timing and its words are kept on the first part, and a new speaker's mark with it.
+    """
+    enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
+    spaced = pack.typography.space_between_units if pack else None
+    out: list[dict[str, Any]] = []
+    for line in lines:
+        words = [Word(str(t), int(a), int(b)) for t, a, b in line.get("words") or []]
+        cuts = [
+            k + 1
+            for k in range(len(words) - 1)
+            if _ends(words[k].text, enders)
+            and any(not _is_punctuation(w.text) for w in words[k + 1 :])
+        ]
+        if not cuts:
+            out.append(line)
+            continue
+        kept = {
+            k: v for k, v in line.items() if k not in ("text", "start_ms", "duration_ms", "words")
+        }
+        bounds = [0, *cuts, len(words)]
+        for n, (a, b) in enumerate(itertools.pairwise(bounds)):
+            part = words[a:b]
+            start = line["start_ms"] if n == 0 else part[0].start_ms
+            end = part[-1].end_ms if b < len(words) else line["start_ms"] + line["duration_ms"]
+            out.append(
+                {
+                    **(kept if n == 0 else {k: v for k, v in kept.items() if k != "turn"}),
+                    "text": _join(part, spaced),
+                    "start_ms": int(start),
+                    "duration_ms": max(1, int(end - start)),
+                    "words": [[w.text, w.start_ms, w.end_ms] for w in part],
+                }
+            )
+    return out
+
+
 def fit(lines: Sequence[Segment], voice: np.ndarray | None) -> list[Segment]:
     """Lines onto the voice, then spaced the way subtitles are.
 
@@ -477,6 +528,14 @@ def _join(run: Sequence[Word], spaced: bool | None) -> str:
 def _ends(text: str, marks: frozenset[str]) -> bool:
     stripped = text.rstrip().rstrip(_CLOSERS)
     return bool(stripped) and stripped[-1] in marks
+
+
+def ends_at(text: str, pack: LanguagePack | None) -> int:
+    """What cutting a line after `text` lands on: 2 a sentence end, 1 a clause, 0 neither —
+    the ranking `_best_cut` uses, for a caption split onto rows of its own (`captions.one_row`)
+    to choose its cuts the way a heard line's are chosen."""
+    enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
+    return 2 if _ends(text, enders) else 1 if _ends(text, _CLAUSE) else 0
 
 
 def _is_punctuation(text: str) -> bool:
