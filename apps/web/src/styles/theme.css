@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Design tokens, lifted from the prototypes in Lumina-Web.html / Lumina-Mobile.html.
+/* Design tokens.
    Nothing in a component may hardcode a hex value — if a colour is needed and not here,
    it belongs here first. */
 @theme {

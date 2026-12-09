@@ -5,8 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 
-const entry = (f: string) => fileURLToPath(new URL(f, import.meta.url))
-
 /**
  * A service worker whose only job is to remove itself.
  *
@@ -73,9 +71,6 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        //: The design reference is built beside the app but is not part of it: precached, every
-        //: creator downloaded its page and 128 KB of script they will never open.
-        globIgnores: ['mock.html', 'assets/mock-*'],
       },
       // Jobs run for minutes and the tab will be closed. The service worker is what makes
       // "notify when the render finishes" possible at all.
@@ -97,12 +92,6 @@ export default defineConfig({
   ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-  },
-  build: {
-    rollupOptions: {
-      // /mock.html is the design reference; it must not share the app's CSS entry.
-      input: { main: entry('index.html'), mock: entry('mock.html') },
-    },
   },
   server: {
     port: 5173,
