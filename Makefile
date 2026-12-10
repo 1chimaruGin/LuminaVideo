@@ -51,9 +51,6 @@ render: ## Run the cpu-render worker pool
 web: ## Run the web app, reachable from other machines on the network
 	pnpm --filter @lumina/web dev --host 0.0.0.0
 
-mock: ## Regenerate the design reference from Lumina-Web.html
-	python3 apps/web/scripts/convert-prototype.py
-
 migrate: ## Apply database migrations to both the dev and test databases
 	cd $(PY) && uv run alembic upgrade head
 	cd $(PY) && DATABASE_URL=$(TEST_DB) uv run alembic upgrade head
@@ -96,4 +93,4 @@ browser: ## Fetch the Chromium that rasterizes captions (~170 MB)
 client: ## Regenerate the typed TS API client from OpenAPI
 	pnpm client:generate
 
-.PHONY: help install up down db db-reset up-docker api worker render web mock migrate revision test e2e lint fmt client fonts browser reset-demo
+.PHONY: help install up down db db-reset up-docker api worker render web migrate revision test e2e lint fmt client fonts browser reset-demo

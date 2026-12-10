@@ -78,7 +78,7 @@ Four processes, one database, one object store, two static sites.
 
 Video is the cost. Every finished short is downloaded at least once and often re-watched in
 the editor; on S3-style storage that egress is the bill. R2 charges nothing for egress, which
-is why `DEVELOPMENT.md` names it. Static sites on Pages are free and sit on the same CDN.
+is why [`DEVELOPMENT.md`](DEVELOPMENT.md) names it. Static sites on Pages are free and sit on the same CDN.
 
 ## The server
 

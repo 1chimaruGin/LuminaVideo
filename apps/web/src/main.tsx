@@ -1,9 +1,8 @@
 /**
  * App entry.
  *
- * The app talks to the real API. There is no mock path any more: fake rows in the real app
- * are how you ship a demo that does not work, and the design export still lives at
- * /mock.html for anyone reviewing the visual design rather than the product.
+ * The app talks to the real API. There is no mock path: fake rows in the real app are how
+ * you ship a demo that does not work.
  */
 import React from 'react'
 import ReactDOM from 'react-dom/client'

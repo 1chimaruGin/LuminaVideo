@@ -11,11 +11,15 @@ consistency across episodes, and assembly.
 
 | | |
 |---|---|
-| [design-brief.md](design-brief.md) | UX, the four screens, interaction mechanics |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Architecture, invariants, ledger and cost model |
-| [TECHSTACK.md](TECHSTACK.md) | Stack decisions and the reasoning behind each |
+| [design-brief.md](docs/design-brief.md) | UX, the four screens, interaction mechanics |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Architecture, invariants, ledger and cost model |
+| [TECHSTACK.md](docs/TECHSTACK.md) | Stack decisions and the reasoning behind each |
+| [FEATURES.md](docs/FEATURES.md) | What to build, in what order, and why |
+| [OAUTH.md](docs/OAUTH.md) | Setting up sign-in with Google, GitHub and others |
+| [LAUNCH.md](docs/LAUNCH.md) | Running Lumina on one small server |
+| [ROADMAP.md](ROADMAP.md) | Stages and their issues, generated from GitHub milestones |
 
-Read the invariants in `DEVELOPMENT.md` before writing code. Violating one should fail review.
+Read the invariants in `docs/DEVELOPMENT.md` before writing code. Violating one should fail review.
 
 ## Layout
 
@@ -23,8 +27,10 @@ Read the invariants in `DEVELOPMENT.md` before writing code. Violating one shoul
 apps/web/          Vite React SPA + PWA — the only thing users touch
 apps/marketing/    static marketing site, deliberately separate
 packages/client/   TS API client, GENERATED from OpenAPI (never hand-edited)
+packages/previs/   rough 3D layouts of shots, rendered to guide the video model
 services/lumina/   the Python service: API + both worker pools, one package
 infra/             compose for local dev, Dockerfiles, deployment
+docs/              the documents above
 ```
 
 ## Getting started
@@ -128,41 +134,6 @@ make up-docker     # the container stack instead (adds redis, minio, tusd)
 
 `make help` lists everything.
 
-## The design reference
-
-`make web` also serves the design mockup at **http://localhost:5173/mock.html** — the
-prototype from `Lumina-Web.html` running as React, with all nine screens live.
-
-Two views, toggled top-right:
-
-| View | What it shows |
-|---|---|
-| **App only** (default) | The product UI — sidebar and screen — filling the window, responsive from ~900px to ultra-wide |
-| **Design export** (`?frame=1`) | The raw export, including the review harness and the fake browser window. Pixel-identical to `Lumina-Web.html`; use it to check fidelity, not layout |
-
-The export is a fixed artboard (a 1300x820 window holding a 232px rail and a 680px column),
-so it letterboxes on a wide screen and clips on a short one. The app-only view drops that
-scaffolding and makes the column responsive. It caps at 1560px because a single-column
-layout gains nothing past that; going wider needs a real multi-column design, which is a
-design decision rather than a CSS one.
-
-It is generated, not hand-written:
-
-```bash
-make mock          # re-run after the design export changes
-```
-
-`apps/web/scripts/convert-prototype.py` unpacks the prototype and emits `src/mock/`. Every
-CSS string passes through byte-identical, so fidelity is a property of the converter rather
-than of a thousand hand-transcriptions. **Do not hand-edit `src/mock/`** — it is overwritten.
-
-It has its own Vite entry on purpose. Loading the app's Tailwind preflight into it shifts
-textarea and button metrics by 1-2px, which is enough to make a pixel comparison against the
-design meaningless. `src/mock/` is a reference copy of the design, not product code: the real
-screens live in `src/app/screens/`, and every one of them reads the API. There is no mock data
-path in the app itself — fake rows in the real product are how you ship a demo that does not
-work, so a failed load says it failed.
-
 ## Development
 
 ```bash
@@ -260,7 +231,7 @@ values in `.env` and let the file go** — `.gitignore` covers that name, becaus
 sitting in the working tree is one `git add -A` away from being public and cannot be recalled
 once pushed.
 
-**Step-by-step: [OAUTH.md](OAUTH.md).** GitHub takes about two minutes and is the easiest to
+**Step-by-step: [OAUTH.md](docs/OAUTH.md).** GitHub takes about two minutes and is the easiest to
 test with.
 
 ## Auth and credits
