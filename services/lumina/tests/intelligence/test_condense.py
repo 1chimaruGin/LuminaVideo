@@ -52,7 +52,7 @@ async def test_a_batch_that_comes_back_unusable_leaves_only_its_own_lines(monkey
 
     monkeypatch.setattr(engine, "structured", flaky)
     monkeypatch.setattr(translate.ai, "text", lambda task="write", **_: engine)
-    monkeypatch.setattr(translate, "LANES", 1)
+    monkeypatch.setattr(translate, "lanes", lambda: 1)
     lines = [f"Passage {i}: " + "ဒီကောင် ပြောလိုက်တယ်။ " * 8 for i in range(40)]
 
     out = await translate.condense(lines, [50] * len(lines), language="my")

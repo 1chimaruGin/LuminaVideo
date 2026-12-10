@@ -80,7 +80,7 @@ class _Turns(BaseModel):
 async def split(lines: list[dict[str, Any]], *, language: str) -> list[dict[str, Any]]:
     """The heard lines with each change of speaker inside one made a line of its own. A line
     a new speaker starts carries `"turn": True`, which keeps translation from joining it
-    back into the line before (`translate._runs`). Lines as stored by the hearing steps:
+    back into the line before (`joins.runs`). Lines as stored by the hearing steps:
     `text`, `start_ms`, `duration_ms`, and `words` where the engine timed them."""
     if not any(line.get("words") for line in lines):
         return lines

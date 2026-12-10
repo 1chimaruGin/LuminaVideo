@@ -201,6 +201,11 @@ class Settings(BaseSettings):
     #: engine may be a paid one, and that is the operator's decision, never a side effect. Each
     #: move is logged (`ai.engine_spent`). See `platform.ai.fallback`.
     ai_fallback: bool = Field(default=False, alias="AI_FALLBACK")
+    #: Lines per translation request, and requests in flight at once (`translate.batch_size`,
+    #: `translate.lanes`). On a free Gemini key the per-minute limit is what runs out: one
+    #: lane sends an episode's requests one after another instead of in bursts of four.
+    translate_batch: int = Field(default=40, ge=5, le=300, alias="TRANSLATE_BATCH")
+    translate_lanes: int = Field(default=4, ge=1, le=8, alias="TRANSLATE_LANES")
     #: ElevenLabs, for the Standard and Premium voices. Its plans limit how many requests run
     #: at once rather than per minute; spacing a dub's lines this far apart keeps a few in
     #: flight at a time, and a "too many at once" answer is retried after a short wait.

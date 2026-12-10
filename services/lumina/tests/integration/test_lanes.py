@@ -4540,3 +4540,103 @@ async def test_the_next_episode_gets_the_channel_s_keep_as_is_list(
     assert added.status_code == 200, added.text
     assert translated and translated[0]["target"] == "th"
     assert translated[0]["names"] == {"顾怀安": "กู้ไหวอัน"}, "the added language's spelling"
+
+
+async def test_pieces_of_one_sentence_joined_in_translation_become_one_scene(
+    api, user_id, clip, hears, monkeypatch
+):
+    """A subtitle translated from heard speech: lines that are pieces of one sentence come
+    back from the translator as the sentence on the first and "" on the rest, and are made one
+    scene, from the first's start to the last's end. The translator is shown when each line
+    is said; a line of its own stays its own."""
+    from lumina.intelligence import translate
+
+    seen: dict[str, object] = {}
+
+    class Joining:
+        name = "joining"
+
+        async def translate(self, lines, *, source, target, windows=None, turns=None, **_):
+            seen.update(lines=list(lines), windows=windows, turns=turns)
+            return ["[my] 你好我们走吧。", "", "[my] 好。"]
+
+    monkeypatch.setattr(translate, "translator", Joining)
+    hears("你好", "我们走吧。", "好。")
+    with clip.open("rb") as fh:
+        up = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "my",
+            "source_language": "zh",
+            "source_asset_id": up["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    plan = (
+        await api.get(f"/projects/{made.json()['project_id']}/plan", headers=auth(user_id))
+    ).json()
+
+    assert seen["lines"] == ["你好", "我们走吧。", "好。"]
+    windows = seen["windows"]
+    assert isinstance(windows, list) and len(windows) == 3, "each line goes with when it is said"
+    scenes = plan["scenes"]
+    assert [s["script_line"] for s in scenes] == ["你好我们走吧。", "好。"], (
+        "Chinese joins with no space"
+    )
+    assert [s["translations"]["my"] for s in scenes] == ["[my] 你好我们走吧。", "[my] 好。"]
+    first, second = scenes
+    assert first["source_start_ms"] == windows[0][0]
+    assert first["duration_ms"] == windows[1][1] - windows[0][0], (
+        "from the first's start to the last's end"
+    )
+    assert second["source_start_ms"] == windows[2][0]
+
+
+async def test_a_subtitle_in_the_language_it_was_said_in_is_never_joined(
+    api, user_id, clip, hears, monkeypatch
+):
+    """Joining is for a translation; a track left in its own language keeps its lines as heard."""
+    from lumina.intelligence import translate
+
+    called = {"n": 0}
+
+    class Counting:
+        name = "counting"
+
+        async def translate(self, lines, **_):
+            called["n"] += 1
+            return list(lines)
+
+    monkeypatch.setattr(translate, "translator", Counting)
+    hears("你好", "我们走吧。")
+    with clip.open("rb") as fh:
+        up = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "zh",
+            "source_language": "zh",
+            "source_asset_id": up["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    plan = (
+        await api.get(f"/projects/{made.json()['project_id']}/plan", headers=auth(user_id))
+    ).json()
+    assert called["n"] == 0
+    assert [s["script_line"] for s in plan["scenes"]] == ["你好", "我们走吧。"]

@@ -35,12 +35,18 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
 from lumina.execution.transcribe import AUTO
-from lumina.intelligence import footage, recap, translate, turns
-from lumina.intelligence.languages import detect, detect_all, get_pack, split_sentences
+from lumina.intelligence import footage, joins, recap, story_sheet, translate, turns
+from lumina.intelligence.languages import (
+    LanguagePack,
+    detect,
+    detect_all,
+    get_pack,
+    split_sentences,
+)
 from lumina.intelligence.moments import said
 from lumina.state import channels
 from lumina.state.assets import AssetStore
-from lumina.transcript.lines import Segment
+from lumina.transcript.lines import Segment, at_sentences
 
 log = structlog.get_logger(__name__)
 
@@ -63,7 +69,7 @@ async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, source: Found)
         case Stage.PICTURES:
             return await lay_pictures(ctx, project, ask, source)
         case Stage.TRANSLATE:
-            return await translate_plan(ctx, project, source)
+            return await translate_plan(ctx, project, ask, source)
     raise ValueError(f"{stage.value} is not a prepare step")
 
 
@@ -215,6 +221,12 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
         #: Two speakers heard as one line, with no pause between, are made two lines. Not a
         #: creator's own subtitle file: its lines are theirs.
         lines = await turns.split(lines, language=str(listen["language"]))
+        if _joins(project):
+            #: One sentence per piece: the translation joins pieces of a sentence back, and
+            #: never past a sentence's end (`transcript.lines.at_sentences`). Only then: a
+            #: track that is not translated keeps the lines as heard, and no one-word "Yes."
+            #: of its own.
+            lines = at_sentences(lines, _pack_or_none(str(listen["language"])))
     if spec(project.recipe).writes_over_source:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
@@ -255,6 +267,27 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
         windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in lines],
         words=[list(x.get("words") or []) for x in lines],
     )
+
+
+def _joins(project: Project) -> bool:
+    """Whether this project's heard lines are joined as they are translated: a recipe that
+    merges them (`RecipeSpec.merges_heard_lines`), heard in one named language and translated
+    into another. `translate_plan` asks the rest: a whole fresh track, not a subtitle file."""
+    told = project.source_language
+    return (
+        spec(project.recipe).merges_heard_lines
+        and bool(told)
+        and told != AUTO
+        and told != project.language
+    )
+
+
+def _pack_or_none(code: str) -> LanguagePack | None:
+    """The language heard in, where it is one Lumina has a pack for — not `auto`."""
+    try:
+        return get_pack(code)
+    except KeyError:
+        return None
 
 
 #: How far around a moment its lines are planned, so trimming it outwards keeps its captions.
@@ -456,8 +489,14 @@ async def lay_pictures(ctx: Ctx, project: Project, ask: Ask, source: Found) -> F
 # ----------------------------------------------------------------------------- translate
 
 
-async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
+async def translate_plan(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """Write the target-language track onto a fresh plan's scenes, when it is a translation.
+
+    Where the recipe merges heard lines, pieces of one sentence are joined as they are
+    translated, and their scenes become one (`_merged`) — before `finish` places the scenes
+    on the video, in the same transaction, so the windows it places them by are the merged
+    ones. Not for lines read from a subtitle file, whose breaks someone chose, nor for a file
+    heard in `auto`, translated a language at a time and so not line after line.
 
     Records how much was translated, in milliseconds of lines — what translation is charged on.
     """
@@ -481,8 +520,15 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
         # song as though it were Japanese is how it comes out as nonsense.
         #: Lines that already carry the target track — carried over from the cut before a
         #: re-cut — are not translated again.
+        everything = len(planned)
         planned = [s for s in planned if not s.translations.get(project.language)]
         told = project.source_language
+        #: Only a whole fresh heard track, line for line with the windows it was heard in.
+        join = (
+            _joins(project)
+            and ask.transcript_asset_id is None
+            and len(planned) == everything == len(source.windows)
+        )
         spoken_in = (
             [code or told for code in detect_all(s.script_line for s in planned)]
             if told == AUTO
@@ -499,28 +545,131 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
         # than one that has been lied to about what it is reading.
         for code in sorted({c for c in spoken_in if c and c != project.language}):
             batch = [s for s, c in zip(planned, spoken_in, strict=True) if c == code]
+            names = channels.names_of(channel, project.language) if channel else {}
+            #: Read here rather than inside the translation, so the names it found can be kept
+            #: for the channel's next episode (below).
+            story = await story_sheet.story_of(
+                [s.script_line for s in batch],
+                source=code,
+                target=project.language,
+                title=project.title,
+                names=names,
+            )
             try:
                 done = await translate.translate_segments(
                     [
+                        Segment(text=s.script_line, start_ms=at, duration_ms=length)
+                        for s, (at, length) in zip(batch, source.windows, strict=True)
+                    ]
+                    if join
+                    else [
                         Segment(text=s.script_line, start_ms=0, duration_ms=s.duration_ms)
                         for s in batch
                     ],
                     source=code,
                     target=project.language,
                     keep=channels.glossary_of(channel) if channel else [],
-                    names=channels.names_of(channel, project.language) if channel else {},
+                    names=names,
                     #: A dub's or a narration's lines are said in their time, a subtitle's
                     #: read in it — and a voice says more in a second than a reader reads.
                     spoken=spec(project.recipe).speaks,
+                    join=join,
+                    #: The lines a new speaker starts (`turns.split`), in step with the windows.
+                    turns=(
+                        [bool(x.get("turn")) for x in source.heard]
+                        if join and len(source.heard) == len(batch)
+                        else None
+                    ),
+                    title=project.title,
+                    story=story,
                 )
             except translate.TranslationUnavailableError as exc:
                 raise StepFailedError(str(exc)) from exc
+            if channel is not None and story is not None:
+                #: Kept only once the translation that used them has worked: a failed one is
+                #: asked again, and reads its own sheet.
+                kept = await channels.remember_names(
+                    session, channel, project.language, story_sheet.names_found(story)
+                )
+                if kept:
+                    log.info(
+                        "translate.names_kept",
+                        project=str(project.id),
+                        language=project.language,
+                        names=kept,
+                    )
             for scene, line in zip(batch, done, strict=True):
                 # Reassignment, not mutation: SQLAlchemy does not track in-place edits to a
                 # JSONB dict, so updating the mapping in place would write nothing.
-                scene.translations = {**scene.translations, project.language: line.text}
+                if line.text:
+                    scene.translations = {**scene.translations, project.language: line.text}
                 translated += scene.duration_ms
+            if join:
+                source = await _merged(
+                    ctx, batch, [line.text for line in done], source, language=code
+                )
     return replace(source, translated_ms=source.translated_ms + translated)
+
+
+async def _merged(
+    ctx: Ctx, scenes: list[Scene], said: list[str], source: Found, *, language: str
+) -> Found:
+    """Make each run of joined lines one scene: the first of them, saying all of their words
+    and lasting from the first's start to the last's end. `said` is the translation per scene,
+    "" for a scene joined into the one before. The lines, windows and words the steps found
+    are merged the same way, so `finish` places one scene per window as it always has. Lines
+    are joined the way `language` writes them: with a space, or with none in Chinese or Thai.
+
+    The joined scenes are deleted: nothing points at them yet — the plan was made by the step
+    before, in this phase — and the rest are numbered again from 0.
+    """
+    runs = joins.grouped(said)
+    if len(runs) == len(scenes):
+        return source
+    pack = _pack_or_none(language)
+    gap = " " if pack is None or pack.typography.space_between_units else ""
+    session = ctx.session
+    for run in runs:
+        head = scenes[run[0]]
+        joined = [scenes[i] for i in run[1:]]
+        if not joined:
+            continue
+        head.script_line = gap.join(s.script_line for s in (head, *joined))
+        captions = [s.caption for s in (head, *joined) if s.caption]
+        head.caption = gap.join(captions) if captions else head.caption
+        for scene in joined:
+            await session.delete(scene)
+    await session.flush()
+    #: Two passes: `(plan_id, index)` is unique, and a scene moved straight to its new number
+    #: can land on one not yet moved off it.
+    kept = [scenes[run[0]] for run in runs]
+    for n, scene in enumerate(kept):
+        scene.index = -1 - n
+    await session.flush()
+    for n, scene in enumerate(kept):
+        scene.index = n
+    await session.flush()
+
+    def ends(run: list[int]) -> tuple[int, int]:
+        start, _ = source.windows[run[0]]
+        last, length = source.windows[run[-1]]
+        return start, last + length - start
+
+    log.info("translate.lines_joined", lines=len(scenes), kept=len(runs))
+    return replace(
+        source,
+        windows=[ends(run) for run in runs],
+        lines=(
+            [gap.join(source.lines[i] for i in run) for run in runs]
+            if len(source.lines) == len(scenes)
+            else source.lines
+        ),
+        words=(
+            [[w for i in run for w in source.words[i]] for run in runs]
+            if len(source.words) == len(scenes)
+            else source.words
+        ),
+    )
 
 
 # -------------------------------------------------------------------------------- finish

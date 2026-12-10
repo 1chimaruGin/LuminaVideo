@@ -51,11 +51,13 @@ def _claude(monkeypatch, answer: Any = None) -> dict[str, Any]:
     class Messages:
         async def parse(self, **kw):
             seen.update(kw, call="parse")
-            return SimpleNamespace(parsed_output=answer)
+            return SimpleNamespace(parsed_output=answer, stop_reason="end_turn")
 
         async def create(self, **kw):
             seen.update(kw, call="create")
-            return SimpleNamespace(content=[SimpleNamespace(type="text", text=answer)])
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text=answer)], stop_reason="end_turn"
+            )
 
     class Client:
         def __init__(self, **_kw):
@@ -65,14 +67,20 @@ def _claude(monkeypatch, answer: Any = None) -> dict[str, Any]:
     return seen
 
 
-def _gemini(monkeypatch, *, parsed: Any = None, stream: list[Any] | None = None) -> dict[str, Any]:
+def _gemini(
+    monkeypatch, *, parsed: Any = None, stream: list[Any] | None = None, finish: str = "STOP"
+) -> dict[str, Any]:
     """A Gemini that records what it was sent. `stream` is a list of answers, each a list of
-    text pieces or an exception, one per call."""
+    text pieces or an exception, one per call. `finish` is why it stopped, given on the whole
+    answer and on a stream's last piece, as Gemini gives it."""
     seen: dict[str, Any] = {"calls": 0}
+    ended = [SimpleNamespace(finish_reason=SimpleNamespace(name=finish))]
 
     async def generate_content(**kw):
         seen.update(kw)
-        return SimpleNamespace(parsed=parsed, text=parsed, model_version="gemini-test-001")
+        return SimpleNamespace(
+            parsed=parsed, text=parsed, model_version="gemini-test-001", candidates=ended
+        )
 
     async def generate_content_stream(**kw):
         seen.update(kw)
@@ -82,8 +90,11 @@ def _gemini(monkeypatch, *, parsed: Any = None, stream: list[Any] | None = None)
             raise answer
 
         async def pieces():
-            for text in answer:
-                yield SimpleNamespace(text=text, model_version="gemini-test-001")
+            for i, text in enumerate(answer):
+                last = i == len(answer) - 1
+                yield SimpleNamespace(
+                    text=text, model_version="gemini-test-001", candidates=ended if last else []
+                )
 
         return pieces()
 
@@ -234,6 +245,34 @@ async def test_claude_tier_think_and_pictures(monkeypatch) -> None:
     assert blocks[1]["source"]["media_type"] == "image/jpeg"
 
 
+async def test_claude_says_when_it_ran_out_of_room(monkeypatch) -> None:
+    """Thinking until the limit with no answer, or an answer stopped mid-JSON: both are "ask
+    for less", never an empty answer read as a refusal (15 November)."""
+    _keys(monkeypatch, anthropic_key="a")
+
+    async def all_thinking(self, **kw):
+        return SimpleNamespace(parsed_output=None, stop_reason="max_tokens")
+
+    _claude(monkeypatch)
+    monkeypatch.setattr(
+        anthropic.AsyncAnthropic(api_key="a").messages.__class__, "parse", all_thinking
+    )
+    out = await Claude().structured(ai.Ask(parts=["translate"]), Picks)
+    assert out.value is None and out.cut_off
+
+    async def stopped_mid_json(self, **kw):
+        return Picks.model_validate_json('{"picks": [1, 2')
+
+    monkeypatch.setattr(
+        anthropic.AsyncAnthropic(api_key="a").messages.__class__, "parse", stopped_mid_json
+    )
+    out = await Claude().structured(ai.Ask(parts=["translate"]), Picks)
+    assert out.value is None and out.cut_off
+
+    _claude(monkeypatch, Picks(picks=[1]))
+    assert not (await Claude().structured(ai.Ask(parts=["translate"]), Picks)).cut_off
+
+
 async def test_claude_text(monkeypatch) -> None:
     _keys(monkeypatch, anthropic_key="a")
     seen = _claude(monkeypatch, "Shorter line.")
@@ -298,6 +337,22 @@ async def test_an_empty_or_cut_off_stream_is_none(monkeypatch, pieces: list[str]
     assert out.value is None
 
 
+async def test_gemini_says_when_it_ran_out_of_room(monkeypatch) -> None:
+    """Streamed or whole, an answer stopped at `MAX_TOKENS` says so, as Claude's does: the
+    translator then asks for half as many lines instead of reading it as nothing."""
+    _keys(monkeypatch, gemini_key="g")
+    _gemini(monkeypatch, stream=[['{"picks": [1, ', "2"]], finish="MAX_TOKENS")
+    out = await Gemini().structured(ai.Ask(parts=["x"], stream=True), Picks)
+    assert out.value is None and out.cut_off
+
+    _gemini(monkeypatch, parsed=None, finish="MAX_TOKENS")
+    assert (await Gemini().structured(ai.Ask(parts=["x"]), Picks)).cut_off
+
+    _gemini(monkeypatch, stream=[['{"picks": [1]}']])
+    out = await Gemini().structured(ai.Ask(parts=["x"], stream=True), Picks)
+    assert out.value == Picks(picks=[1]) and not out.cut_off
+
+
 async def test_gemini_pictures_go_as_parts(monkeypatch) -> None:
     _keys(monkeypatch, gemini_key="g")
     seen = _gemini(monkeypatch, parsed=Picks(picks=[0]))
@@ -310,8 +365,11 @@ async def test_gemini_pictures_go_as_parts(monkeypatch) -> None:
 # ----------------------------------------------------------------------------------- OpenAI
 
 
-def _chat(content: str) -> dict[str, Any]:
-    return {"model": "gpt-test-2026", "choices": [{"message": {"content": content}}]}
+def _chat(content: str, finish: str = "stop") -> dict[str, Any]:
+    return {
+        "model": "gpt-test-2026",
+        "choices": [{"message": {"content": content}, "finish_reason": finish}],
+    }
 
 
 async def test_openai_structured_request_and_answer(monkeypatch) -> None:
@@ -346,6 +404,21 @@ async def test_openai_answer_of_the_wrong_shape_is_none(monkeypatch) -> None:
     _openai(monkeypatch, 200, _chat("not json"))
     out = await GPT().structured(ai.Ask(parts=["x"]), Picks)
     assert out.value is None
+
+
+async def test_openai_says_when_it_ran_out_of_room(monkeypatch) -> None:
+    """`finish_reason: length` — stopped at `max_completion_tokens`, reasoning included."""
+    _keys(monkeypatch, openai_key="o", openai_model="gpt-test")
+    _openai(monkeypatch, 200, _chat('{"picks": [1, ', finish="length"))
+    out = await GPT().structured(ai.Ask(parts=["x"]), Picks)
+    assert out.value is None and out.cut_off
+
+
+async def test_an_openai_answer_that_finished_is_not_cut_off(monkeypatch) -> None:
+    _keys(monkeypatch, openai_key="o", openai_model="gpt-test")
+    _openai(monkeypatch, 200, _chat('{"picks": [1]}'))
+    out = await GPT().structured(ai.Ask(parts=["x"]), Picks)
+    assert out.value == Picks(picks=[1]) and not out.cut_off
 
 
 async def test_openai_text(monkeypatch) -> None:

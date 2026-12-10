@@ -89,6 +89,12 @@ class RecipeSpec:
     #: line that ended early left dead air — 13% of one recap, up to 4.6 s at a time; in a dub
     #: the same gap is a pause the speaker took, and is kept.
     fills_windows: bool = False
+    #: Heard lines that are pieces of one sentence are joined as they are translated
+    #: (`translate.translate_segments`'s `join`). Whisper cuts Chinese at every clause — a
+    #: median subtitle of 1.4 s, one in five under a second — and what is read or said in
+    #: the target is the sentence. Not where the lines are written (a recap, a narration) or
+    #: chosen as moments (a clip).
+    merges_heard_lines: bool = False
     #: It can move to another switchable lane after it exists (a subtitle becomes a dub by
     #: adding the voice, and goes back by removing it).
     switchable: bool = False
@@ -201,6 +207,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             keeps_whole_source=True,
             plays_edit=True,
             joins=True,
+            merges_heard_lines=True,
             switchable=True,
             progress=(Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.VOICE, Stage.COMPOSE),
         ),
@@ -280,6 +287,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             keeps_whole_source=True,
             plays_edit=True,
             joins=True,
+            merges_heard_lines=True,
             switchable=True,
             progress=(Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.COMPOSE),
         ),

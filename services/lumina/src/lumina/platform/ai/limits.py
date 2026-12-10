@@ -27,8 +27,13 @@ _SPENT = (
     "spend cap",
     "insufficient_quota",  # OpenAI
     "credit balance is too low",  # Anthropic
+    "credits are depleted",  # Gemini, prepaid: "Your prepayment credits are depleted." (a 402)
     "PerDay",  # Gemini's daily quota ids, e.g. GenerateRequestsPerDayPerProjectPerModel
 )
+#: Payment Required: the account has nothing left to spend, whatever the words say. Gemini
+#: answers an empty prepaid balance with one (12 Nov 2026); read as a 400 or 429 it was
+#: neither, and creators were told "unavailable, try again in a moment".
+_PAYMENT_REQUIRED = 402
 
 #: How long an engine is left alone when the provider names no time: long enough not to ask it
 #: on every request, short enough that a raised cap is noticed within the hour.
@@ -56,7 +61,10 @@ def status_of(exc: BaseException) -> int | None:
 
 def spent(exc: BaseException) -> bool:
     """Whether a provider refused because the account has reached its usage limit."""
-    if status_of(exc) not in (400, 429):
+    status = status_of(exc)
+    if status == _PAYMENT_REQUIRED:
+        return True
+    if status not in (400, 429):
         return False
     return says_spent(str(exc))
 
@@ -70,6 +78,16 @@ def says_spent(text: str) -> bool:
 def rest_after(exc: BaseException) -> float:
     """How long until the limit lifts, as the provider says it — Gemini names a `retryDelay`
     ("31703s") and writes it out ("retry in 8h48m23.9s") — or `DEFAULT_REST_S`."""
+    named = named_delay(exc)
+    return DEFAULT_REST_S if named is None else named
+
+
+def named_delay(exc: BaseException) -> float | None:
+    """The wait a provider names in its refusal, in seconds, or None when it names none.
+
+    For a rate limit as well as a spent quota: a free Gemini key allows five requests a minute
+    and answers the sixth with `retryDelay: '57s'`. Asked again after five seconds instead, it
+    refused again, and every refusal counted against the day's twenty (18 November)."""
     message = str(exc)
     if m := re.search(r"retryDelay['\"]?:\s*['\"](\d+(?:\.\d+)?)s", message):
         return float(m.group(1))
@@ -77,7 +95,7 @@ def rest_after(exc: BaseException) -> float:
         h, mins, s = (float(x) if x else 0.0 for x in m.groups())
         if h or mins or s:
             return h * 3600 + mins * 60 + s
-    return DEFAULT_REST_S
+    return None
 
 
 #: Engines known to be spent, by name, until when (`time.monotonic`). Per process: each worker

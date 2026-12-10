@@ -27,7 +27,8 @@ async def test_the_change_comes_back_as_beats_with_what_was_changed(monkeypatch)
                 parsed_output=studio.Asked(
                     beats=[studio.AskedBeat(kind="hook", text="Light is fast. Rude, even.")],
                     said="Made the hook funnier.",
-                )
+                ),
+                stop_reason="end_turn",
             )
 
     class Client:

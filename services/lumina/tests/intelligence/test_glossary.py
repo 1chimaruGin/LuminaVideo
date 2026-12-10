@@ -263,13 +263,14 @@ def test_a_long_translation_is_asked_for_in_two_rows_at_a_pause() -> None:
     [
         # Two rows, as asked.
         ("မင်္ဂလာဆောင်လာရတာ အစီရင်ခံစာရေးဖို့\nတန်၊ မတန် အရင်သေချာစစ်ဦး။", None),
-        # A third row folds into the second — joined the way the script joins, no space.
+        # A third row folds into the second with a space: the translator breaks between
+        # phrases, and joined with nothing "မတန်" ran into "အရင်…".
         (
             "မင်္ဂလာဆောင်လာရတာ အစီရင်ခံစာရေးဖို့\nတန်၊ မတန်\nအရင်သေချာစစ်ဦး။",
-            "မင်္ဂလာဆောင်လာရတာ အစီရင်ခံစာရေးဖို့\nတန်၊ မတန်အရင်သေချာစစ်ဦး။",
+            "မင်္ဂလာဆောင်လာရတာ အစီရင်ခံစာရေးဖို့\nတန်၊ မတန် အရင်သေချာစစ်ဦး။",
         ),
-        # A short line broken anyway is put back on one row.
-        ("ကြည့်\nကောင်းလား။", "ကြည့်ကောင်းလား။"),
+        # A short line broken anyway is put back on one row, with a space where it broke.
+        ("ကြည့်\nကောင်းလား။", "ကြည့် ကောင်းလား။"),
         # Blank rows and stray whitespace go.
         ("  ကြည့်ကောင်းလား။ \n\n", "ကြည့်ကောင်းလား။"),
     ],
