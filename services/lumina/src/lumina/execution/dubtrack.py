@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
@@ -32,7 +33,7 @@ import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import array
 
-from lumina.db.models import Asset, Project, Scene
+from lumina.db.models import Asset, Plan, Project, Scene
 from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
 from lumina.domain.recipes import spec
@@ -85,7 +86,15 @@ def fingerprint(
     voice = speak.speaker(language, voice)
     digest = hashlib.sha256()
     #: `dub2`: tracks built before engine headers were unwrapped click at every line.
-    digest.update(f"dub2|{len(voice)}:{voice}{len(language)}:{language}".encode())
+    #: `dub3`: placed before a squeezed line could start early, and with the pace and the fit
+    #: multiplying (`speak.place`) — placed again, for free: the lines are already spoken.
+    #: `dub4`: one steady pace, lines moved rather than squeezed, and the spans kept for the
+    #: captions to follow (`spans_of`). `dub5`: no line later than `speak.MOST_LATE_MS`.
+    #: `dub6`: placed in the order the lines are said, not listed — a line added later was
+    #: put past the end of the video and never heard. `dub9`: the lines cut short are kept on
+    #: the track as they were (`cut_lines`) — placed again, for free, to have them. `dub10`:
+    #: and how long each takes to say.
+    digest.update(f"dub10|{len(voice)}:{voice}{len(language)}:{language}".encode())
     #: Only when it is not the natural pace, so every track made before speed existed keeps
     #: the fingerprint it was stored under.
     if speed != 1.0:
@@ -141,7 +150,7 @@ async def build(
         return found, False
 
     clips = await _lines(session, assets, cues, voice=voice, language=language)
-    audio = await speak.place(
+    audio, spans = await speak.place(
         cues,
         clips,
         total_ms=total_ms,
@@ -160,9 +169,81 @@ async def build(
     #: producing byte-identical speech is not a real scenario, and the cost of the collision
     #: is one re-synthesis rather than a wrong answer.
     _claim(asset, "dub", key)
+    #: Where each line was said, so the captions can be shown while it is (`spans_of`).
+    #: Set once, like the key: the same audio is the same placement.
+    if not (asset.provenance or {}).get("spans"):
+        asset.provenance = {**(asset.provenance or {}), "spans": [list(s) for s in spans]}
+    #: The lines it could not say to the end, as they were then — words and moment — so one
+    #: changed since reads as dealt with (`cut_lines`). Written every time, unlike the spans:
+    #: the same audio placed again for these lines is stored as the file it already was, and
+    #: that file's note may be in an older shape.
+    #: With how long each takes to say, so the editor can say how much time to give it.
+    cut = [] if fill else _cut(clips, spans, speed)
+    asset.provenance = {
+        **(asset.provenance or {}),
+        "cut": [[cues[i].text, cues[i].start_ms, cues[i].duration_ms, needs] for i, needs in cut],
+    }
     await session.flush()
     log.info("dubtrack.built", voice=voice, language=language, lines=len(cues))
     return asset, True
+
+
+#: How much shorter than its speech a line's place may be and still count as said whole: the
+#: pace is applied by `atempo`, whose output runs a few milliseconds off the exact ratio.
+CUT_SLACK_MS = 60
+
+
+def _cut(clips: list[bytes], spans: list[tuple[int, int]], speed: float) -> list[tuple[int, int]]:
+    """Which lines were placed in less time than they take to say at `speed` — ended early
+    (`speak.MOST_LATE_MS`, or the end of the video) — by their place in the list, each with
+    how long it takes to say, in milliseconds."""
+    out: list[tuple[int, int]] = []
+    for i, (clip, (start, end)) in enumerate(zip(clips, spans, strict=True)):
+        said = round(len(clip) // speak.WIDTH * 1000 // speak.RATE / speed)
+        if said > 0 and end - start < said - CUT_SLACK_MS:
+            out.append((i, said))
+    return out
+
+
+async def cut_lines(
+    session: AsyncSession, project: Project, scenes: Sequence[Scene]
+) -> list[tuple[uuid.UUID, int]]:
+    """The lines the voice on them could not say to the end and that are still as they were,
+    in order, each with how long its voice takes to say it — for the editor to mark, and to
+    say how much time to give each.
+
+    A line reworded or retimed since is taken as dealt with and no longer listed, while the
+    rest still are: the voice going out of date with the first fix must not hide the other
+    lines still to fix. Read off each upload's track; one placed before this was kept says
+    none.
+    """
+    out: list[tuple[uuid.UUID, int]] = []
+    for upload, group in uploads_of(project, scenes).items():
+        tracks = [s.vo_asset_id for s in group if s.vo_asset_id is not None]
+        if not tracks:
+            continue
+        #: The track most of its lines are on: a line added since has none, or another.
+        track = await session.get(Asset, max(set(tracks), key=tracks.count))
+        cut = (track.provenance or {}).get("cut") if track is not None else None
+        if not isinstance(cut, list) or not cut:
+            continue
+        still = {(c[0], c[1], c[2]): int(c[3]) for c in cut if isinstance(c, list) and len(c) == 4}
+        cues, _total = await lines_of(session, project, group, upload)
+        ordered = sorted(group, key=lambda s: s.index)
+        for scene, cue in zip(ordered, cues, strict=True):
+            needs = still.get((cue.text, cue.start_ms, cue.duration_ms))
+            if needs is not None:
+                out.append((scene.id, needs))
+    return out
+
+
+def spans_of(track: Asset, lines: int) -> list[tuple[int, int]] | None:
+    """Where each of a dub's lines is said in it, start and end in milliseconds — or None for
+    a track placed before this was kept, or not for this many lines."""
+    spans = (track.provenance or {}).get("spans")
+    if not isinstance(spans, list) or len(spans) != lines:
+        return None
+    return [(int(a), int(b)) for a, b in spans]
 
 
 async def say(
@@ -175,13 +256,17 @@ async def say(
     speed: float = 1.0,
     volume: float = 1.0,
     fill: bool = False,
+    on_said: speak.Said | None = None,
 ) -> int:
     """Speak and store whichever of these lines `build` will need and has no speech for —
-    none, when the very track is stored already. Returns how many were spoken."""
+    none, when the very track is stored already. Returns how many were spoken; `on_said`
+    hears how many so far, of those."""
     key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume, fill=fill)
     if await find(session, key) is not None:
         return 0
-    return await _say(session, assets, [c.text for c in cues], voice=voice, language=language)
+    return await _say(
+        session, assets, [c.text for c in cues], voice=voice, language=language, on_said=on_said
+    )
 
 
 def line_key(text: str, *, voice: str, language: str) -> str:
@@ -220,7 +305,13 @@ async def _lines(
 
 
 async def _say(
-    session: AsyncSession, assets: Any, texts: list[str], *, voice: str, language: str
+    session: AsyncSession,
+    assets: Any,
+    texts: list[str],
+    *,
+    voice: str,
+    language: str,
+    on_said: speak.Said | None = None,
 ) -> int:
     """Speak and store the lines with no stored speech that can be read. Returns how many.
 
@@ -240,7 +331,9 @@ async def _say(
         if key not in pcm:
             wanted.setdefault(key, text)
     if wanted:
-        spoken = await speak.lines(list(wanted.values()), language=language, voice=voice)
+        spoken = await speak.lines(
+            list(wanted.values()), language=language, voice=voice, on_said=on_said
+        )
         for key, clip in zip(wanted, spoken, strict=True):
             asset = await assets.put_bytes(
                 speak.wav(clip),
@@ -305,18 +398,20 @@ async def lines_of(
     from lumina.execution.stages import line_for  # stages imports this module
 
     heard = project.source_language or project.language
+    moments = await _moments(session, scenes)
     cues: list[speak.Cue] = []
     at = 0
     for scene in sorted(scenes, key=lambda s: s.index):
-        start = scene.source_start_ms if scene.source_start_ms is not None else at
+        source_start, duration = moment(scene, moments)
+        start = source_start if source_start is not None else at
         cues.append(
             speak.Cue(
                 text=line_for(scene, project.language, heard),
                 start_ms=start,
-                duration_ms=scene.duration_ms,
+                duration_ms=duration,
             )
         )
-        at = start + scene.duration_ms
+        at = start + duration
 
     #: As long as the video, not as long as the last line: audio shorter than the picture is a
     #: preview that stops before the video does.
@@ -327,6 +422,113 @@ async def lines_of(
         if footage is not None and footage.duration_ms:
             total = max(total, footage.duration_ms)
     return cues, total
+
+
+#: Where a plan keeps, for each dubbed line, the moment it was said in the video and where its
+#: voice was placed: `{scene id: {"said": [start, duration], "placed": [start, duration]}}`.
+MOMENTS = "dub_moments"
+
+
+async def _moments(session: AsyncSession, scenes: Sequence[Scene]) -> dict[str, Any]:
+    if not scenes:
+        return {}
+    plan = await session.get(Plan, scenes[0].plan_id)
+    found = (plan.content or {}).get(MOMENTS) if plan is not None else None
+    return found if isinstance(found, dict) else {}
+
+
+def moment(scene: Scene, moments: dict[str, Any]) -> tuple[int | None, int]:
+    """When this line was said in the video: its start and how long, as the voice is placed
+    from — not where the voice put it.
+
+    A dubbed line's own timing is moved to where its voice is (`follow`), so the moment it
+    was said is kept beside it. Placing from the moved timing would move every line again on
+    each new voice, a little further each time. A line whose timing is no longer what the
+    voice set has been moved by hand (or by "Fix the pace"), and that is its moment now.
+    """
+    kept = moments.get(str(scene.id))
+    if isinstance(kept, dict) and kept.get("placed") == [scene.source_start_ms, scene.duration_ms]:
+        said = kept.get("said")
+        if isinstance(said, list) and len(said) == 2:
+            return int(said[0]), int(said[1])
+    return scene.source_start_ms, scene.duration_ms
+
+
+async def follow(
+    session: AsyncSession,
+    scenes: Sequence[Scene],
+    cues: list[speak.Cue],
+    spans: list[tuple[int, int]],
+) -> int:
+    """Each line shown while its voice says it: its timing set to where the voice put it,
+    and the moment it was said kept (`moment`). Returns how many lines moved.
+
+    The voice is the clock of a dub, as it is of a narration: a caption that goes before its
+    line has been said, or stays after the voice has moved on, reads as out of sync however
+    close the voice is to the mouth. A line with no speech, or on a lane with no timestamps,
+    keeps its timing.
+    """
+    if not scenes:
+        return 0
+    plan = await session.get(Plan, scenes[0].plan_id)
+    if plan is None:
+        return 0
+    kept = dict((plan.content or {}).get(MOMENTS) or {})
+    moved = 0
+    ordered = sorted(scenes, key=lambda s: s.index)
+    for scene, cue, (start, end) in zip(ordered, cues, spans, strict=True):
+        if end <= start or scene.source_start_ms is None:
+            continue
+        kept[str(scene.id)] = {
+            "said": [cue.start_ms, cue.duration_ms],
+            "placed": [start, end - start],
+        }
+        if (scene.source_start_ms, scene.duration_ms) != (start, end - start):
+            scene.source_start_ms, scene.duration_ms = start, end - start
+            moved += 1
+    plan.content = {**(plan.content or {}), MOMENTS: kept}
+    return moved
+
+
+@dataclass(frozen=True, slots=True)
+class Said:
+    """One spoken line against its room: how long the voice takes to say it at the project's
+    pace, and how long it has before the next line starts — as `speak.place` measures both."""
+
+    scene: Scene
+    text: str
+    said_ms: int
+    room_ms: int
+
+
+async def said(
+    session: AsyncSession, assets: Any, project: Project, scenes: Sequence[Scene]
+) -> list[Said]:
+    """Every line already spoken in the project's voice, measured against its room. A line
+    not spoken yet in this voice is left out: there is nothing to measure."""
+    if not project.voice_id:
+        return []
+    speed = speed_of(project)
+    out: list[Said] = []
+    for upload, group in uploads_of(project, scenes).items():
+        cues, total = await lines_of(session, project, group, upload)
+        keys = [line_key(c.text, voice=project.voice_id, language=project.language) for c in cues]
+        pcm = await _stored_pcm(session, assets, set(keys))
+        ordered = sorted(group, key=lambda s: s.index)
+        #: Up to the line said next, which is not always the one listed next (`speak.place`).
+        said_in = sorted(range(len(cues)), key=lambda i: (cues[i].start_ms, i))
+        then = {
+            i: (cues[j].start_ms if j is not None else total)
+            for i, j in zip(said_in, [*said_in[1:], None], strict=True)
+        }
+        for i, (scene, cue, key) in enumerate(zip(ordered, cues, keys, strict=True)):
+            clip = pcm.get(key)
+            if clip is None:
+                continue
+            room = then[i] - cue.start_ms
+            natural = len(clip) // speak.WIDTH * 1000 // speak.RATE
+            out.append(Said(scene, cue.text, round(natural / speed), room))
+    return out
 
 
 async def state(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> str:
@@ -373,28 +575,56 @@ async def state(session: AsyncSession, project: Project, scenes: Sequence[Scene]
     return "ready"
 
 
-async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> int:
-    """How many lines generating the voice now would have to speak — the ones whose words,
-    voice or language have no speech stored yet.
+@dataclass(frozen=True, slots=True)
+class Unspoken:
+    """What generating the voice now would have to speak."""
 
-    Zero means the voice is out of date only in *where* its lines sit: a subtitle moved or
+    #: Distinct lines with no speech stored yet: two lines saying the same words are spoken
+    #: once, and count once.
+    count: int
+    #: The scenes those lines are on, in order — so the editor can say which they are.
+    scenes: list[uuid.UUID]
+
+
+async def unspoken_lines(
+    session: AsyncSession, project: Project, scenes: Sequence[Scene]
+) -> Unspoken:
+    """The lines generating the voice now would have to speak — the ones whose words, voice
+    or language have no speech stored yet — and the scenes they are on.
+
+    None means the voice is out of date only in *where* its lines sit: a subtitle moved or
     retimed. Then generating again is placement alone, costs no quota, and the editor does it
     without being asked, so the voice follows the subtitles as they are dragged.
     """
     if not project.voice_id:
-        return 0
-    keys: set[str] = set()
+        return Unspoken(0, [])
+    keyed: list[tuple[Scene, str]] = []
     if _narrated(project):
         language = narration_language(project)
-        keys = {line_key(s.script_line, voice=project.voice_id, language=language) for s in scenes}
+        keyed = [
+            (s, line_key(s.script_line, voice=project.voice_id, language=language)) for s in scenes
+        ]
     for upload, group in ({} if _narrated(project) else uploads_of(project, scenes)).items():
         cues, _ = await lines_of(session, project, group, upload)
-        keys.update(
-            line_key(c.text, voice=project.voice_id, language=project.language) for c in cues
+        #: `lines_of` makes one cue per scene, in the scenes' order.
+        ordered = sorted(group, key=lambda s: s.index)
+        keyed.extend(
+            (scene, line_key(c.text, voice=project.voice_id, language=project.language))
+            for scene, c in zip(ordered, cues, strict=True)
         )
-    if not keys:
-        return 0
-    return len(keys - await _stored(session, keys))
+    if not keyed:
+        return Unspoken(0, [])
+    have = await _stored(session, {key for _, key in keyed})
+    missing = [(scene, key) for scene, key in keyed if key not in have]
+    return Unspoken(
+        count=len({key for _, key in missing}),
+        scenes=[scene.id for scene, _ in sorted(missing, key=lambda x: x[0].index)],
+    )
+
+
+async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> int:
+    """How many lines generating the voice now would have to speak (`unspoken_lines`)."""
+    return (await unspoken_lines(session, project, scenes)).count
 
 
 async def unspoken_ms(
@@ -499,6 +729,12 @@ def volume_of(project: Project) -> float:
     except (TypeError, ValueError):
         return 1.0
     return min(2.0, max(0.0, volume))
+
+
+def fits_lines(project: Project) -> bool:
+    """Whether generating this project's voice shortens the lines too long to say in their
+    time (`api.schemas.DubAudio.fit_lines`) — off unless the creator turned it on."""
+    return (project.dub_audio or {}).get("fit_lines") is True
 
 
 def fills(project: Project) -> bool:

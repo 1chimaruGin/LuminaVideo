@@ -378,7 +378,10 @@ export type DubAudio = {
     volume?: number;
     speed?: number;
     voice_volume?: number;
+    fit_lines?: boolean;
     music?: DubMusic | null;
+    voiceovers?: Array<VoiceOver>;
+    under_voiceover?: number;
 };
 
 /**
@@ -1047,6 +1050,8 @@ export type PhaseOut = {
     status: 'running' | 'ready' | 'failed';
     error?: string | null;
     steps: Array<PhaseStepOut>;
+    done?: number | null;
+    of?: number | null;
 };
 
 export type PhaseStepOut = {
@@ -1113,6 +1118,11 @@ export type PlanOut = {
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
     voice_unspoken?: number;
+    voice_unspoken_lines?: Array<string>;
+    voice_cut_lines?: Array<string>;
+    voice_cut_needs?: {
+        [key: string]: number;
+    };
     shifted_ms?: number;
     dub_audio?: DubAudio;
     language?: string;
@@ -1775,6 +1785,7 @@ export type TextLayerIn = {
     at?: {
         [key: string]: Spot;
     };
+    voiceover?: string | null;
 };
 
 /**
@@ -1989,6 +2000,45 @@ export type VoiceOut = {
     name?: string;
     quality?: 'free' | 'basic' | 'standard' | 'premium';
     per_minute?: number;
+};
+
+/**
+ * A piece of the creator's own voice — recorded in the editor, uploaded, or typed and
+ * spoken — laid over the video at a moment of the finished video: their commentary between
+ * the drama's lines.
+ *
+ * `at_ms` is in the finished video's time, as music is, so it stays where the creator put it
+ * whatever the edit before it. `volume` is its level, 0 to 2. `name` and `duration_ms` are
+ * the file's, for the timeline; the export measures the length itself.
+ */
+export type VoiceOver = {
+    id: string;
+    asset_id?: string | null;
+    at_ms: number;
+    volume?: number;
+    name?: string;
+    duration_ms?: number;
+    freeze?: boolean;
+    text?: string;
+    voice?: string;
+    speed?: number;
+    show_text?: boolean;
+    job?: string;
+    error?: string;
+};
+
+/**
+ * Typed words to be spoken as a voice-over: a new piece at `at_ms`, or — `id` naming one
+ * already there — that piece said again with these words, voice and pace.
+ */
+export type VoiceOverSayIn = {
+    id?: string | null;
+    at_ms?: number;
+    text: string;
+    voice: string;
+    speed?: number;
+    freeze?: boolean;
+    show_text?: boolean;
 };
 
 /**
@@ -3673,6 +3723,37 @@ export type ProjectsSetDubAudioResponses = {
 };
 
 export type ProjectsSetDubAudioResponse = ProjectsSetDubAudioResponses[keyof ProjectsSetDubAudioResponses];
+
+export type ProjectsSayVoiceoverData = {
+    body: VoiceOverSayIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/voiceovers/say';
+};
+
+export type ProjectsSayVoiceoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSayVoiceoverError = ProjectsSayVoiceoverErrors[keyof ProjectsSayVoiceoverErrors];
+
+export type ProjectsSayVoiceoverResponses = {
+    /**
+     * Successful Response
+     */
+    202: PlanOut;
+};
+
+export type ProjectsSayVoiceoverResponse = ProjectsSayVoiceoverResponses[keyof ProjectsSayVoiceoverResponses];
 
 export type ScenesAddSceneData = {
     body: NewScene;

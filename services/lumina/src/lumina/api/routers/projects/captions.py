@@ -25,12 +25,13 @@ from lumina.api.schemas import (
     ProjectOut,
     TextsIn,
 )
+from lumina.api.schemas.editing import OWN_TEXT_LAYERS
 from lumina.db.models import Plan as PlanRowModel
 from lumina.db.models import (
     Project,
     Scene,
 )
-from lumina.execution import stages
+from lumina.execution import stages, voiceovers
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg, fonts
 from lumina.intelligence.languages import (
@@ -276,6 +277,14 @@ async def set_texts(
             )
         if any(aspect not in ffmpeg.SHAPES for aspect in layer.at):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown export shape")
-    project.texts = body.model_dump()
+    if sum(1 for layer in body.layers if layer.voiceover is None) > OWN_TEXT_LAYERS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"{OWN_TEXT_LAYERS} text layers is as many as one video has",
+        )
+    #: A voice-over's layer says its piece's words at its piece's time whatever was sent, and
+    #: is there while the piece shows its words: a list read before a piece was spoken must
+    #: not take its layer away. Hiding the words is the piece's (`VoiceOver.show_text`).
+    project.texts = voiceovers.layers(body.model_dump(), project.dub_audio)
     await session.commit()
     return ProjectOut.model_validate(project)

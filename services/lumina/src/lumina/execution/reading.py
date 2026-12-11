@@ -162,7 +162,7 @@ async def build(
     total = int(entry.get("source_ms") or 0) or max(
         (c.start_ms + c.duration_ms for c in cues), default=0
     )
-    wav = await speak.place(
+    wav, _spans = await speak.place(
         cues, clips, total_ms=total, language=str(entry["language"]), voice=str(entry["voice"])
     )
     return wav, total

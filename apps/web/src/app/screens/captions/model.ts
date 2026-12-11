@@ -7,7 +7,7 @@
  * Imported by every other part of the editor (`screens/captions/*`, `screens/Captions.tsx`) and
  * importing none of them.
  */
-import type { ClipIn } from '@lumina/client'
+import type { ClipIn, VoiceOut, VoiceOver } from '@lumina/client'
 
 /** Where the picture sits inside an export shape. Mirrors `ffmpeg.Framing` on the server. */
 export type Framing = {
@@ -420,3 +420,74 @@ export function rushedAt(text: string, cps: number, windowMs: number): boolean {
   return windowMs * PACE_TOLERANCE < readableMs(text, cps)
 }
 
+
+/** The least a dub's line keeps of itself when the line before it is stretched over it. */
+export const PUSHED_LEAST_MS = 500
+
+/**
+ * The latest line `i` may end. Never into the next line on a subtitled video: two captions
+ * would be burnt in on top of each other. On a dub, up to all but `PUSHED_LEAST_MS` of it — the
+ * next line is pushed along — because the voice is given its room by the next line's moment,
+ * and that is how a line the voice is cut off in is given the time to be said whole.
+ */
+export function lineCeiling(cues: readonly Cue[], i: number, total: number, pushes: boolean): number {
+  const next = cues[i + 1]
+  if (!next) return total
+  return pushes ? Math.max(next.startMs, next.endMs - PUSHED_LEAST_MS) : next.startMs
+}
+
+/** Where a voice being generated has got: the step running, and lines spoken of how many. */
+export type VoiceProgress = { step: string | null; done: number | null; of: number | null }
+
+/**
+ * What a voice being generated is doing now, in a sentence: the count of lines spoken while
+ * they are, else what the step is — or, before the server has said, the lines it will speak.
+ */
+export function voiceWorking(progress: VoiceProgress | null, lines: number): string {
+  const plural = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`
+  if (progress?.step === 'voice') return 'Putting the voice on the timeline…'
+  if (progress?.of) return `Speaking ${Math.min(progress.done ?? 0, progress.of)} of ${plural(progress.of)}…`
+  return `Speaking ${plural(lines)}…`
+}
+
+/**
+ * The voice typed words are spoken in: the first of `wanted` that is there to use — the one
+ * last spoken in, the video's own — else the creator's own, else the library's first.
+ */
+export function pickVoice(
+  voices: readonly VoiceOut[],
+  wanted: readonly (string | null | undefined)[],
+): string | null {
+  for (const id of wanted) if (id && voices.some((v) => v.id === id)) return id
+  return (voices.find((v) => v.mine) ?? voices[0])?.id ?? null
+}
+
+/** Whether a voice-over has a sound to play: a typed one has none while first being spoken. */
+export const heardPiece = (p: VoiceOver) => Boolean(p.asset_id) && (p.duration_ms ?? 0) > 0
+
+/**
+ * Where the creator's voice-overs are heard over the playing video, on the edit's clock,
+ * merged as the export merges them (`ffmpeg.spoken_windows`, 250ms): what the video's sound
+ * and the music dip under. One that freezes the picture is heard in its hold, not over it.
+ */
+export function voiceOverWindows(pieces: readonly VoiceOver[], total: number): [number, number][] {
+  return mergeWindows(
+    pieces
+      .filter((p) => !p.freeze && heardPiece(p) && p.at_ms < total)
+      .map((p) => [p.at_ms, Math.min(total, p.at_ms + (p.duration_ms ?? 0))] as [number, number]),
+  )
+}
+
+/**
+ * Stretches of time as the export joins them (`ffmpeg.spoken_windows`): in order, and any two
+ * a breath apart (250ms or less) made one — a dub's lines and the creator's voice together.
+ */
+export function mergeWindows(spans: readonly (readonly [number, number])[]): [number, number][] {
+  const out: [number, number][] = []
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = out.at(-1)
+    if (last && a - last[1] <= 250) last[1] = Math.max(last[1], b)
+    else out.push([a, b])
+  }
+  return out
+}

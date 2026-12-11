@@ -72,6 +72,64 @@ class DubMusic(BaseModel):
     end_ms: int | None = Field(default=None, ge=0)
 
 
+#: The most a typed voice-over says: a comment, not a script — half a minute or so.
+VOICEOVER_CHARS = 300
+#: The most voice-overs one video has.
+MAX_VOICEOVERS = 200
+#: The most text layers of the creator's own on one video; each voice-over showing its words
+#: has one more.
+OWN_TEXT_LAYERS = 30
+
+
+class VoiceOver(BaseModel):
+    """A piece of the creator's own voice — recorded in the editor, uploaded, or typed and
+    spoken — laid over the video at a moment of the finished video: their commentary between
+    the drama's lines.
+
+    `at_ms` is in the finished video's time, as music is, so it stays where the creator put it
+    whatever the edit before it. `volume` is its level, 0 to 2. `name` and `duration_ms` are
+    the file's, for the timeline; the export measures the length itself.
+    """
+
+    id: str = Field(min_length=1, max_length=64)
+    #: None only while a typed piece is first being spoken (`job`).
+    asset_id: uuid.UUID | None = None
+    at_ms: int = Field(ge=0)
+    volume: float = Field(default=1.0, ge=0.0, le=2.0)
+    name: str = Field(default="", max_length=200)
+    duration_ms: int = Field(default=0, ge=0)
+    #: The picture stops on that moment while it plays, and the video goes on after it —
+    #: for commentary the drama should wait for. Off, the video plays on under it.
+    freeze: bool = False
+    #: The words it says, when it was typed and spoken (`POST .../voiceovers/say`) rather than
+    #: recorded; empty for a recording. With the voice and pace they were said in, so the
+    #: editor can say them again after a change.
+    text: str = Field(default="", max_length=VOICEOVER_CHARS)
+    voice: str = Field(default="", max_length=120)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    #: Its words on the picture while it is heard, as a text layer of its own
+    #: (`TextLayerIn.voiceover`) — styled and placed like any other.
+    show_text: bool = False
+    #: While typed words are being spoken for it (`POST .../voiceovers/say`), the job doing it;
+    #: empty once said. A piece said again keeps playing its old sound until then.
+    job: str = Field(default="", max_length=64)
+    #: Why the last try to speak it failed, for the editor to say; empty when it did not.
+    error: str = Field(default="", max_length=200)
+
+
+class VoiceOverSayIn(BaseModel):
+    """Typed words to be spoken as a voice-over: a new piece at `at_ms`, or — `id` naming one
+    already there — that piece said again with these words, voice and pace."""
+
+    id: str | None = Field(default=None, min_length=1, max_length=64)
+    at_ms: int = Field(default=0, ge=0)
+    text: str = Field(min_length=1, max_length=VOICEOVER_CHARS)
+    voice: str = Field(min_length=1, max_length=120)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    freeze: bool = False
+    show_text: bool = True
+
+
 class DubAudio(BaseModel):
     """How a dub sits over the creator's own sound.
 
@@ -92,8 +150,17 @@ class DubAudio(BaseModel):
     #: How loud the voice is, from silent (0) to twice as loud (2). Built into the voice track,
     #: like the pace, so the preview and the export hear the same thing and nothing is spoken.
     voice_volume: float = Field(default=1.0, ge=0.0, le=2.0)
+    #: Whether generating the voice rewrites lines too long to say in their time, shorter, so
+    #: they fit (`speaking.shorten_long`). Off, the creator's words are spoken as written and a
+    #: long one runs on; "Fix the pace" still shortens them when the creator asks.
+    fit_lines: bool = False
     #: Music under the voice, if any — the usual companion to muting the original throughout.
     music: DubMusic | None = None
+    #: The creator's own voice, in pieces, over a subtitled video or a dub (`VoiceOver`).
+    voiceovers: list[VoiceOver] = Field(default_factory=list, max_length=MAX_VOICEOVERS)
+    #: How loud the original stays while one of them plays, as a share of its level: low
+    #: enough that the creator is heard over the drama, not so low that the scene goes dead.
+    under_voiceover: float = Field(default=0.2, ge=0.0, le=1.0)
 
     @classmethod
     def of(cls, stored: dict[str, Any] | None) -> DubAudio:
@@ -167,6 +234,10 @@ class TextLayerIn(BaseModel):
     start_ms: int = Field(default=0, ge=0)
     end_ms: int | None = Field(default=None, ge=0)
     at: dict[str, Spot] = Field(default_factory=dict)
+    #: The voice-over whose words these are (`VoiceOver.show_text`). Its words and timing are
+    #: the piece's, kept in step by the server (`voiceover_layers`); its look and place are
+    #: the creator's, like any layer's.
+    voiceover: str | None = Field(default=None, max_length=64)
 
 
 class TracksIn(BaseModel):
@@ -180,7 +251,9 @@ class TracksIn(BaseModel):
 class TextsIn(BaseModel):
     """Every text layer on the project, in drawing order (later ones on top)."""
 
-    layers: list[TextLayerIn] = Field(default_factory=list, max_length=30)
+    layers: list[TextLayerIn] = Field(
+        default_factory=list, max_length=OWN_TEXT_LAYERS + MAX_VOICEOVERS
+    )
 
 
 class BlurIn(BaseModel):
