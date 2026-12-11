@@ -17,6 +17,7 @@ import type {
 } from '@lumina/client'
 import { clampSize, SHAPES, SIZE_MAX, SIZE_MIN, SIZE_STEPS, shapeOf } from '../../data'
 import type { Name } from '../../rows'
+import type { SavedTitle } from '../../titles'
 import { ColorPick, NONE } from '../../ColorPick'
 import { useFit, usePopover } from '../../popover'
 import { IconCheck, IconClose } from '../../icons'
@@ -1409,6 +1410,105 @@ export function CaptionWidth({ value, onCommit }: { value: number; onCommit: (wi
   )
 }
 
+/**
+ * The channel's saved titles, as a dropdown on its own row under the panel's header — opened
+ * like the style picker, so the panel stays the same size however many are saved — each put
+ * on this video in one press (`app/titles`).
+ */
+function TitlePicker({
+  titles,
+  onUse,
+  onForget,
+}: {
+  titles: SavedTitle[]
+  onUse: (t: SavedTitle) => void
+  onForget: (id: string) => void
+}) {
+  const { open, setOpen, root } = usePopover()
+  if (!titles.length) return null
+  return (
+    <div className="look ed-titles-pick" ref={root}>
+      <button
+        type="button"
+        className="look-now"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>Saved titles · {titles.length}</span>
+      </button>
+      {open ? (
+        <div className="look-menu ed-titles" role="group" aria-label="Saved titles">
+          {titles.map((t) => (
+            <div key={t.id} className="ed-title">
+              <button
+                type="button"
+                className="ed-title-use"
+                title={`Add “${t.name}” to this video`}
+                onClick={() => {
+                  onUse(t)
+                  setOpen(false)
+                }}
+              >
+                <b>{t.name}</b>
+                <small>{t.layer.text || ' '}</small>
+              </button>
+              <button
+                type="button"
+                className="ed-layer-del"
+                aria-label={`Remove ${t.name} from saved titles`}
+                title="Remove from saved titles"
+                onClick={() => onForget(t.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** A layer's "Save as a title": its name asked for in place, then kept in the catalog. */
+function SaveTitle({ onSave }: { onSave: (name: string) => void }) {
+  const [naming, setNaming] = useState<string | null>(null)
+  if (naming === null) {
+    return (
+      <button type="button" className="ed-title-save" onClick={() => setNaming('')}>
+        Save as a title
+      </button>
+    )
+  }
+  const done = () => {
+    onSave(naming)
+    setNaming(null)
+  }
+  return (
+    <div className="ed-title-naming">
+      <input
+        autoFocus
+        value={naming}
+        placeholder="Name it — e.g. Drama title"
+        aria-label="Name of the saved title"
+        maxLength={60}
+        onChange={(e) => setNaming(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') done()
+          if (e.key === 'Escape') setNaming(null)
+        }}
+      />
+      <button type="button" onClick={done}>
+        Save
+      </button>
+      <button type="button" onClick={() => setNaming(null)}>
+        Cancel
+      </button>
+      <small>Kept with its words, look and place, to add to your next videos in one press.</small>
+    </div>
+  )
+}
+
 export function TextLayers({
   layers,
   styles,
@@ -1420,6 +1520,10 @@ export function TextLayers({
   onAdd,
   onPatch,
   onRemove,
+  titles,
+  onSaveTitle,
+  onUseTitle,
+  onForgetTitle,
 }: {
   layers: TextLayerIn[]
   styles: TextStyleOut[]
@@ -1431,6 +1535,11 @@ export function TextLayers({
   onAdd: () => void
   onPatch: (id: string, patch: Partial<TextLayerIn>) => void
   onRemove: (id: string) => void
+  /** The channel's saved titles. */
+  titles: SavedTitle[]
+  onSaveTitle: (name: string, layer: TextLayerIn) => void
+  onUseTitle: (t: SavedTitle) => void
+  onForgetTitle: (id: string) => void
 }) {
   //: As `BlurPanel`'s: its timing buttons follow the playhead while the panel is open.
   const at = usePlayhead(head)
@@ -1460,6 +1569,7 @@ export function TextLayers({
           + Add text
         </button>
       </header>
+      <TitlePicker titles={titles} onUse={onUseTitle} onForget={onForgetTitle} />
       {layers.map((l, i) => (
         <div
           key={l.id}
@@ -1591,6 +1701,7 @@ export function TextLayers({
               }
             />
           </div>
+          <SaveTitle onSave={(name) => onSaveTitle(name, l)} />
         </div>
       ))}
     </section>

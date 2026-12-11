@@ -357,6 +357,8 @@ export function useCaptionLayout(
     ring?: string
     ring_width?: number
     highlight?: string
+    /** 1 to get each line's one-row pieces (`CaptionLineOut.pieces`); 2, or unset, for none. */
+    rows?: 1 | 2
   },
   version: string,
 ) {

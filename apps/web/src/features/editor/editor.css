@@ -585,6 +585,117 @@
   background: #0c0d10;
 }
 
+/* The channel's saved titles (`TitlePicker`): a dropdown on its own row under the header,
+   opened like the style picker (`.look`), so the panel stays its size however many are saved.
+   The list scrolls past a few; each row is its name and words, put on the video in one press,
+   and remove. */
+/* The row is the panel's width, so the open list is too: it opens under the button, inside the
+   panel, never out over the preview beside it. */
+.lv .ed-layers .ed-titles-pick {
+  justify-self: stretch;
+}
+.lv .ed-layers .ed-titles-pick .look-now {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.lv .ed-layers .ed-titles-pick .look-now:hover {
+  border-color: var(--accent-line);
+}
+.lv .ed-layers .ed-titles-pick .look-now span {
+  color: var(--ink-3);
+}
+.lv .look.ed-titles-pick .ed-titles {
+  inset-inline: 0;
+  min-width: 0;
+  max-block-size: 320px;
+  overflow-y: auto;
+  gap: 2px;
+}
+.lv .ed-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.lv .ed-layers .ed-title-use {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.lv .ed-layers .ed-title-use:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .ed-layers .ed-title .ed-layer-del {
+  padding: 4px 8px;
+  border: 0;
+}
+.lv .ed-title-use b {
+  font: 600 12px/1.2 var(--ui);
+}
+.lv .ed-title-use small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: 400 11.5px/1.3 var(--ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ed-title-save {
+  justify-self: start;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-title-save:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed-title-naming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lv .ed-title-naming input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  font: 400 12.5px/1 var(--ui);
+}
+.lv .ed-title-naming button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-title-naming small {
+  flex-basis: 100%;
+  color: var(--ink-4);
+  font: 400 11.5px/1.4 var(--ui);
+}
+
+
 .lv .ed-layer[data-chosen='true'] {
   border-color: var(--accent-line);
 }
@@ -992,6 +1103,34 @@
 .lv .ed-find-error {
   color: #ff8a80;
   font: 400 12px/1.3 var(--ui);
+}
+/* The match Replace changes, with its words either side, on a row of its own. */
+.lv .ed-find-where {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font: 400 12.5px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-find-where-n {
+  flex: none;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+}
+.lv .ed-find-where-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ed-find-where mark {
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--ed2-gold, #e6c58a);
+  color: #111;
 }
 .lv .ed-cue[data-match='true'] {
   box-shadow: inset 3px 0 0 var(--accent);
@@ -3020,7 +3159,9 @@
   --ed2-words: clamp(330px, 26.4vw, 400px);
   --ed2-inspect: clamp(300px, 22.2vw, 340px);
   --ed2-rail: 72px;
-  --ed2-time: 236px;
+  /* The creator's, once they drag its top edge; until then as tall as its lanes, measured
+     (`captions/height.ts`); a phone's stays `auto`. */
+  --ed2-time: var(--ed2-time-set, var(--ed2-time-fit, 236px));
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
@@ -4242,6 +4383,35 @@
   background: var(--ed2-panel);
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+/* The timeline's top edge, to drag: a band over the border, a pill on it when it is found. */
+.lv .ed2-time-grip {
+  position: absolute;
+  inset: -5px 0 auto;
+  z-index: 6;
+  height: 10px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.lv .ed2-time-grip::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  top: 3px;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateX(-50%);
+  transition: background 0.15s var(--ease);
+}
+.lv .ed2-time-grip:hover::after,
+.lv .ed2-time-grip:active::after,
+.lv .ed2-time-grip:focus-visible::after {
+  background: var(--ed2-gold);
+}
+.lv .ed2-time-grip:focus-visible {
+  outline: none;
 }
 .lv .ed2-time-bar {
   flex: none;
@@ -5897,7 +6067,9 @@
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
-  height: max(600px, calc(100dvh - 280px));
+  /* To the window's bottom from where it starts (`--ed2-top`, measured by `useFillBelow`),
+     less a margin; the old 280 px guess is the fallback before it is measured. */
+  height: max(600px, calc(100dvh - var(--ed2-top, 280px) - 16px));
   margin-top: 14px;
   overflow: hidden;
   border-radius: var(--r-panel);
@@ -5948,6 +6120,10 @@
   .lv .ed-page > .ed2 {
     height: auto;
     overflow: visible;
+  }
+  /* The timeline is as tall as its lanes on a phone: nothing to drag. */
+  .lv .ed-page .ed2-time-grip {
+    display: none;
   }
 }
 .lv .ed-page .ed2-export {

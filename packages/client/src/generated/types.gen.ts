@@ -180,6 +180,21 @@ export type CaptionLineOut = {
     };
     spaces?: Array<number>;
     also: Array<CaptionAlsoOut>;
+    pieces?: Array<CaptionPieceOut>;
+};
+
+/**
+ * A one-row piece of a line (`captions.one_row`): shown from `start` to `end`, as shares
+ * of the line's time, with its own units — each starting at a share of the piece's time —
+ * and its own share of every secondary track. On one row, so no breaks.
+ */
+export type CaptionPieceOut = {
+    start: number;
+    end: number;
+    units: Array<string>;
+    at: Array<number>;
+    spaces?: Array<number>;
+    also: Array<CaptionAlsoOut>;
 };
 
 export type CaptionsShownIn = {
@@ -945,6 +960,7 @@ export type NewRender = {
     caption_pic_x?: number | null;
     caption_pic_bottom?: number | null;
     caption_karaoke?: boolean;
+    caption_rows?: 1 | 2;
     caption_typeface?: string;
     caption_color?: string | null;
     caption_bold?: boolean;
@@ -2548,6 +2564,7 @@ export type ProjectsCaptionLayoutData = {
         ring_width?: number | null;
         highlight?: string | null;
         tracks?: string | null;
+        rows?: number;
     };
     url: '/projects/{project_id}/caption-layout';
 };
@@ -3280,6 +3297,7 @@ export type ProjectsDownloadSubtitlesData = {
     query?: {
         format?: 'srt' | 'vtt' | 'txt';
         language?: string | null;
+        rows?: number;
     };
     url: '/projects/{project_id}/subtitles';
 };

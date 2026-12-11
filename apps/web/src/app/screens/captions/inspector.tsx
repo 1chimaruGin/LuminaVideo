@@ -376,6 +376,26 @@ export function LookPane({
           />
         </div>
         {/*
+         * How many rows a caption may take. On one row a longer line is shown in pieces, one
+         * after another while its words are said; the export and the subtitle file match.
+         */}
+        <div className="ed2-style-row ed-layer-tools">
+          <span className="ed2-size-label">Rows</span>
+          <div className="ed2-seg" role="radiogroup" aria-label="Rows per subtitle">
+            {([1, 2] as const).map((rows) => (
+              <button
+                key={rows}
+                type="button"
+                role="radio"
+                aria-checked={s.captionRows === rows}
+                onClick={() => s.setCaptionRows(rows)}
+              >
+                {rows === 1 ? 'One' : 'Two'}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/*
          * The footage's own subtitles, hidden: the picture behind the caption box blurred, for
          * the whole video. Move the captions onto the old ones and the blur follows.
          */}

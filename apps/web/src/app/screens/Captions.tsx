@@ -90,6 +90,7 @@ import { useTranscriptCut } from './captions/transcriptCut'
 import { CleanupCard, PaceCard, WordsHead, WordsPeeks } from './captions/words'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
+import { useFillBelow, useTimelineFit, useTimelineHeight } from './captions/height'
 import {
   type Cue,
   type Framing,
@@ -374,6 +375,8 @@ export function Captions({ s }: { s: Studio }) {
       ...(s.captionRing ? { ring: s.captionRing } : {}),
       ...(s.captionRingWidth ? { ring_width: s.captionRingWidth } : {}),
       ...(s.captionHighlight ? { highlight: s.captionHighlight } : {}),
+      //: Only when one row: the layout for two is the one every editor already has cached.
+      ...(s.captionRows === 1 ? { rows: 1 as const } : {}),
     },
     layoutVersion,
   ).data
@@ -623,6 +626,11 @@ export function Captions({ s }: { s: Studio }) {
   //: The preview's magnifier, and the footage's framing in the shape on screen — see
   //: `captions/view.ts` and `captions/framing.ts`.
   const { view, viewNow, fit, zoomView } = useViewZoom()
+  //: The editor's own box: filled to the window's bottom, and what the timeline is a share of.
+  const editorBox = useRef<HTMLDivElement>(null)
+  useFillBelow(editorBox)
+  useTimelineFit(editorBox)
+  const timeline = useTimelineHeight(editorBox)
   const framing = useFraming({
     natural,
     ratio,
@@ -699,7 +707,7 @@ export function Captions({ s }: { s: Studio }) {
   //: Text on the video and blurs, edited in place and saved once the editing pauses — see
   //: `captions/layers.ts`. `seek` is defined further down; these call it only when a choice
   //: is made.
-  const { layers, editLayers, chosenLayer, setChosenLayer, addLayer, chooseLayer, patchLayer, moveLayer, showing, spotOf } =
+  const { layers, editLayers, chosenLayer, setChosenLayer, addLayer, placeTitle, chooseLayer, patchLayer, moveLayer, showing, spotOf } =
     useTextLayers({
       saved: s.textLayers,
       save: s.setTextLayers,
@@ -752,6 +760,8 @@ export function Captions({ s }: { s: Studio }) {
     [cues, tracks, s.sourceLanguage],
   )
   const finder = useFindReplace(findLines, s.editLines, {
+    //: The line on screen — chosen in the list, or playing: Replace changes the match in it.
+    active: live?.sceneId ?? null,
     //: Going to a match plays from its line, and brings its row into view directly — not by
     //: waiting for the row to notice the playhead, which a long list (rows sized as they
     //: scroll in) could leave a screen away.
@@ -1344,7 +1354,9 @@ export function Captions({ s }: { s: Studio }) {
         }
       />
         <div
+          ref={editorBox}
           className="ed ed2"
+          style={timeline.height === null ? undefined : { ['--ed2-time-set' as string]: `${timeline.height}px` }}
           data-lane={recapping ? 'recap' : narrating ? 'narrate' : 'edit'}
           data-sheet={sheet}
           data-inspect={inspectOpen ? undefined : 'closed'}
@@ -1948,6 +1960,10 @@ export function Captions({ s }: { s: Studio }) {
                       onAdd={addLayer}
                       onPatch={patchLayer}
                       onRemove={(id) => editLayers(layers.filter((l) => l.id !== id))}
+                      titles={s.titles}
+                      onSaveTitle={s.saveTitle}
+                      onUseTitle={placeTitle}
+                      onForgetTitle={s.forgetTitle}
                     />
                   ) : null}
                   {pane === 'blur' ? (
@@ -2000,6 +2016,8 @@ export function Captions({ s }: { s: Studio }) {
             </nav>
 
             <section className="ed2-time" aria-label="Timeline">
+              {/* Its top edge: drag it, or arrow keys, for more picture or more lanes. */}
+              <div className="ed2-time-grip" {...timeline.grip} />
               <TimeBar
                 edits={
                   canCut

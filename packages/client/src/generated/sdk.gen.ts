@@ -750,6 +750,11 @@ export const projectsSetEditShape = <ThrowOnError extends boolean = false>(optio
  * where it plays in the export, and a line in a part cut away is not in the file. So the
  * file goes next to the exported video on any platform and lines up with it. One language
  * per file, because that is what platforms take; any burnt-in language, or the one spoken.
+ *
+ * `rows=1` writes each line as one-row pieces (`captions.one_row`), cut where a reader
+ * pauses and timed by their words. A row here is the script's reading norm (`line_chars`),
+ * not the export's caption box: the player draws the file at its own size, and a file cut
+ * to a phone's 9:16 box would flicker on a television.
  */
 export const projectsDownloadSubtitles = <ThrowOnError extends boolean = false>(options: Options<ProjectsDownloadSubtitlesData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).get<unknown, ProjectsDownloadSubtitlesError, ThrowOnError>({

@@ -34,6 +34,17 @@ export const MAX_ZOOM = 10
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /**
+ * How much smaller than the screen an element is drawn, under CSS `zoom`.
+ *
+ * Under CSS `zoom` the pointer and `getBoundingClientRect` are in the screen's pixels, while
+ * `scrollLeft`, `offsetWidth`, `clientWidth` and a style's `px` are in the element's own. A
+ * drag that adds one kind to the other lands short by the zoom: so many screen pixels are
+ * this many of the element's own, divided by it. 1 where nothing is zoomed, or the browser has
+ * no CSS zoom.
+ */
+export const zoomOf = (el: Element): number => (el as HTMLElement).currentCSSZoom || 1
+
+/**
  * A moment safely inside a window, for jumping the preview to it.
  *
  * Not the start itself: the player reports its time back as a float, and a seek to 1.500 that

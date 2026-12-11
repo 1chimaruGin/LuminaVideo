@@ -214,6 +214,19 @@ class CaptionAlsoOut(BaseModel):
     line_height: float
 
 
+class CaptionPieceOut(BaseModel):
+    """A one-row piece of a line (`captions.one_row`): shown from `start` to `end`, as shares
+    of the line's time, with its own units — each starting at a share of the piece's time —
+    and its own share of every secondary track. On one row, so no breaks."""
+
+    start: float
+    end: float
+    units: list[str]
+    at: list[float]
+    spaces: list[int] = Field(default_factory=list)
+    also: list[CaptionAlsoOut]
+
+
 class CaptionLineOut(BaseModel):
     """One line as the renderer sets it: its units (what lights up one at a time), where
     each starts as a share of the line's time, where the creator broke the line, and its
@@ -225,6 +238,9 @@ class CaptionLineOut(BaseModel):
     #: Units the text had a space before — the preview joins them as the renderer does.
     spaces: list[int] = Field(default_factory=list)
     also: list[CaptionAlsoOut]
+    #: With captions on one row, the pieces the line is shown in, one after another; empty
+    #: on two rows, where the line is shown whole.
+    pieces: list[CaptionPieceOut] = Field(default_factory=list)
 
 
 class CaptionCoverOut(BaseModel):

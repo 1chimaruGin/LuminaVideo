@@ -9,6 +9,7 @@ import type { BlurIn, CaptionLayoutOut, StyleDefaults, TextLayerIn } from '@lumi
 import { clampSize, SIZE_MAX, SIZE_MIN, SIZE_STEPS, shapeOf } from '../../data'
 import { NONE } from '../../ColorPick'
 import { type Cue, type DraggedLine, clamp } from './model'
+import { shownAt } from './rows'
 
 /** Where TikTok draws its buttons, name and caption over a 9:16 video. Things under these
  *  marks are hidden on the phone, so captions and text belong outside them. */
@@ -572,10 +573,13 @@ export function CaptionPage({
     ? `translate(${liveLeft - restLeft}px, ${Math.round((rest.b - live.b) * layout.height)}px)`
     : undefined
   const dragging = live != null
-  const line = cue ? layout.lines[cue.sceneId] : undefined
+  //: The line, or on one row the piece of it being said, and how far through that it is.
+  const { line, share } = shownAt(
+    cue ? layout.lines[cue.sceneId] : undefined,
+    cue ? (at - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0,
+  )
   const units = line && line.units.length ? line.units : cue ? [cue.text] : []
-  //: The unit lit now: the last one whose start has passed, as a share of the line.
-  const share = cue ? (at - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0
+  //: The unit lit now: the last one whose start has passed, as a share of what is shown.
   const lit = karaoke && line?.at.length ? line.at.filter((a) => a <= share + 1e-6).length - 1 : -1
 
   /**

@@ -99,6 +99,14 @@ class Typography:
     ink_shift: float = 0.0
     #: The same for the serif face, which is a different font with different metrics.
     serif_ink_shift: float = 0.0
+    #: How wide a character of the script is drawn, on average, in em — what decides how many
+    #: fit on one row of a caption at a given size (`captions.row_chars`). `line_chars` is a
+    #: reading norm, not a width: a row of 30 Burmese characters is twice as wide as the
+    #: caption box at the default size, so "one row" wrapped onto two. Measured in Chromium on
+    #: typical lines (spaces counted, marks not), the widest of every caption style in either
+    #: typeface: 0.53 for mixed-case Latin, 1.01 Burmese, 1.0 Chinese and Japanese, 0.8
+    #: Korean, 0.58 Thai.
+    row_em: float = 0.54
 
 
 @dataclass(frozen=True, slots=True)

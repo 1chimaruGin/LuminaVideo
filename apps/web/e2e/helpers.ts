@@ -35,7 +35,8 @@ function srt(lines: string[]): string {
 export async function signUp(page: Page): Promise<{ email: string; token: string }> {
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
   await page.goto('/')
-  await page.getByRole('button', { name: 'Create an account' }).click()
+  //: The sign-in screen opens on Sign in; making an account is its other tab.
+  await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Your name').fill('ကျော်ကျော် Screen Test')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill('a long enough password')

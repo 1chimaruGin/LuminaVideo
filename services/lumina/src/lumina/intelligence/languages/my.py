@@ -141,6 +141,7 @@ class BurmesePack:
         line_chars=30,
         ink_shift=0.005,
         serif_ink_shift=0.285,
+        row_em=1.02,
         bundled=True,
         script=((0x1000, 0x109F), (0xA9E0, 0xA9FF), (0xAA60, 0xAA7F)),
     )

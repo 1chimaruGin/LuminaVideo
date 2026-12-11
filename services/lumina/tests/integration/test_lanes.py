@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import itertools
 import os
 import re
 import subprocess
@@ -3336,6 +3337,65 @@ async def test_the_preview_draws_the_track_order_it_is_given(api, user_id, clip,
         f"/projects/{project_id}/caption-layout",
         headers=auth(user_id),
         params={"tracks": "en;x"},
+    )
+    assert bad.status_code == 422
+
+
+async def test_one_row_shows_a_long_line_in_pieces_in_the_preview_and_the_file(api, user_id, clip):
+    """Captions on one row: the layout sends each line's one-row pieces, which fill the line's
+    time in order, and the subtitle file asked for one row carries the same line as pieces —
+    the words unchanged, the window unchanged. Two rows, the default, leaves both whole."""
+    said = (
+        "I told you yesterday that we would go into town together, "
+        "and you said you were too tired to come along."
+    )
+    srt = f"1\n00:00:00,000 --> 00:00:03,000\n{said}\n".encode()
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "title": "One row",
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    project_id = made.json()["project_id"]
+
+    two = await api.get(f"/projects/{project_id}/caption-layout", headers=auth(user_id))
+    assert two.status_code == 200, two.text
+    (line,) = two.json()["lines"].values()
+    assert line["pieces"] == [], "two rows: the line whole"
+
+    one = await api.get(
+        f"/projects/{project_id}/caption-layout", headers=auth(user_id), params={"rows": 1}
+    )
+    assert one.status_code == 200, one.text
+    (line,) = one.json()["lines"].values()
+    pieces = line["pieces"]
+    assert len(pieces) > 1
+    assert pieces[0]["start"] == 0 and pieces[-1]["end"] == 1
+    assert all(a["end"] == b["start"] for a, b in itertools.pairwise(pieces))
+    assert [u for p in pieces for u in p["units"]] == line["units"]
+
+    whole = await api.get(f"/projects/{project_id}/subtitles?format=txt", headers=auth(user_id))
+    assert whole.text == said + "\n"
+    cut = await api.get(
+        f"/projects/{project_id}/subtitles?format=srt&rows=1", headers=auth(user_id)
+    )
+    assert cut.status_code == 200, cut.text
+    cues = [c.split("\n") for c in cut.text.strip().split("\n\n")]
+    assert len(cues) > 1
+    assert " ".join(c[2] for c in cues) == said
+    assert cues[0][1].startswith("00:00:00,000") and cues[-1][1].endswith("00:00:03,000")
+
+    bad = await api.get(
+        f"/projects/{project_id}/caption-layout", headers=auth(user_id), params={"rows": 3}
     )
     assert bad.status_code == 422
 

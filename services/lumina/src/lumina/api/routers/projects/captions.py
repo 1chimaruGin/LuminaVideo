@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 from fastapi import HTTPException, Query, status
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from lumina.api.schemas import (
     CaptionCoverOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    CaptionPieceOut,
     LinesIn,
     LinesOut,
     ProjectOut,
@@ -62,6 +64,7 @@ async def caption_layout(
     ring_width: float | None = Query(default=None, ge=0.02, le=0.3),
     highlight: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
     tracks: str | None = Query(default=None, pattern=r"^[a-z]{2,3}(,[a-z]{2,3}){0,2}$"),
+    rows: int = Query(default=2, ge=1, le=2),
 ) -> CaptionLayoutOut:
     """The captions as the renderer will draw them, for the editor to draw the same way.
 
@@ -124,22 +127,46 @@ async def caption_layout(
     #: cut over its kept stretch, and the caption stage times it over that same stretch.
     span = 100_000
     lines: dict[str, CaptionLineOut] = {}
+    #: What fits on one row of this caption box, at this size — as the caption stage finds it.
+    row = captions_mod.row_chars(size.w, size.h, language=primary, scale=scale, box=width)
+
+    def also_of(texts: list[tuple[str, str]]) -> list[CaptionAlsoOut]:
+        return [
+            CaptionAlsoOut(
+                code=code,
+                text=text,
+                family=captions_mod.family_css(code, typeface),
+                line_height=get_pack(code).typography.line_height,
+            )
+            for code, text in texts
+        ]
+
     for scene in scenes:
-        line = captions_mod.word_timings(stages.line_for(scene, primary, spoken), 0, span, pack)
+        texts = [(code, stages.line_for(scene, code, spoken)) for code in secondary]
+        line = replace(
+            captions_mod.word_timings(stages.line_for(scene, primary, spoken), 0, span, pack),
+            also=texts,
+        )
+        #: One row: the pieces the caption stage draws in turn, as shares of the line, each
+        #: with its own units and its own share of every secondary track.
+        pieces = [
+            CaptionPieceOut(
+                start=p.start_ms / span,
+                end=p.end_ms / span,
+                units=[u for u, _ in p.words],
+                at=[offset / max(1, p.end_ms - p.start_ms) for _, offset in p.words],
+                spaces=sorted(p.spaces),
+                also=also_of(p.also),
+            )
+            for p in (captions_mod.one_row(line, pack, row=row) if rows == 1 else [])
+        ]
         lines[str(scene.id)] = CaptionLineOut(
             units=[u for u, _ in line.words],
             at=[offset / span for _, offset in line.words],
             breaks=line.breaks,
             spaces=sorted(line.spaces),
-            also=[
-                CaptionAlsoOut(
-                    code=code,
-                    text=stages.line_for(scene, code, spoken),
-                    family=captions_mod.family_css(code, typeface),
-                    line_height=get_pack(code).typography.line_height,
-                )
-                for code in secondary
-            ],
+            also=also_of(texts),
+            pieces=pieces,
         )
     plan = await session.get(PlanRowModel, project.current_plan_id)
     cover = _cover(((plan.content if plan else None) or {}).get("caption_cover"))
