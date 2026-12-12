@@ -129,7 +129,7 @@ def caption_page(
         + _ring_css(ring, ring_width, stroke, stroke_width, chosen.base)
     )
     type_ = get_pack(language).typography
-    size = max(12, round(min(width, height) * 0.05 * scale))
+    size = text_size(width, height, scale)
     left, right = _sides(width, box, x)
     css = _PAGE_CSS.format(
         w=width,
@@ -195,8 +195,33 @@ COVER_LINES = 1
 def cover_size(width: int, height: int, *, language: str, scale: float) -> tuple[float, float]:
     """A cover's height, and how far below the caption's bottom it reaches, in pixels:
     `COVER_LINES` of this language at this size, with half a line's margin under and over."""
-    size = max(12, round(min(width, height) * 0.05 * scale))
+    size = text_size(width, height, scale)
     return COVER_LINES * size * get_pack(language).typography.line_height + size, size * 0.5
+
+
+def text_size(width: int, height: int, scale: float = 1.0) -> int:
+    """A caption's font size in pixels: 5% of the frame's short edge, times the creator's
+    scale — the same physical size in every shape the content is framed in."""
+    return max(12, round(min(width, height) * 0.05 * scale))
+
+
+#: Room a plate takes inside the caption box, in em: the widest style's padding either side
+#: and its edge (`bar`: .7em each side and an .18em border), so a row that fits fits in all.
+PLATE_EM = 1.6
+
+
+def row_chars(
+    width: int, height: int, *, language: str, scale: float = 1.0, box: float = CAPTION_WIDTH
+) -> int:
+    """How many characters of `language` fit on one row of a caption at this size, in this
+    box — counted as `seen` counts them — for captions split onto one row (`one_row`).
+
+    From the box's width and the script's measured width per character (`row_em`), not the
+    reading norm `line_chars`: a one-row piece of 30 Burmese characters wrapped onto two."""
+    size = text_size(width, height, scale)
+    box = min(CAPTION_WIDTH_MAX, max(CAPTION_WIDTH_MIN, float(box)))
+    room = width * box - PLATE_EM * size
+    return max(4, int(room / (size * get_pack(language).typography.row_em)))
 
 
 def cover_box(

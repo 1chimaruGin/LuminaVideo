@@ -585,6 +585,117 @@
   background: #0c0d10;
 }
 
+/* The channel's saved titles (`TitlePicker`): a dropdown on its own row under the header,
+   opened like the style picker (`.look`), so the panel stays its size however many are saved.
+   The list scrolls past a few; each row is its name and words, put on the video in one press,
+   and remove. */
+/* The row is the panel's width, so the open list is too: it opens under the button, inside the
+   panel, never out over the preview beside it. */
+.lv .ed-layers .ed-titles-pick {
+  justify-self: stretch;
+}
+.lv .ed-layers .ed-titles-pick .look-now {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.lv .ed-layers .ed-titles-pick .look-now:hover {
+  border-color: var(--accent-line);
+}
+.lv .ed-layers .ed-titles-pick .look-now span {
+  color: var(--ink-3);
+}
+.lv .look.ed-titles-pick .ed-titles {
+  inset-inline: 0;
+  min-width: 0;
+  max-block-size: 320px;
+  overflow-y: auto;
+  gap: 2px;
+}
+.lv .ed-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.lv .ed-layers .ed-title-use {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.lv .ed-layers .ed-title-use:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .ed-layers .ed-title .ed-layer-del {
+  padding: 4px 8px;
+  border: 0;
+}
+.lv .ed-title-use b {
+  font: 600 12px/1.2 var(--ui);
+}
+.lv .ed-title-use small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: 400 11.5px/1.3 var(--ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ed-title-save {
+  justify-self: start;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-title-save:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed-title-naming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lv .ed-title-naming input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  font: 400 12.5px/1 var(--ui);
+}
+.lv .ed-title-naming button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-title-naming small {
+  flex-basis: 100%;
+  color: var(--ink-4);
+  font: 400 11.5px/1.4 var(--ui);
+}
+
+
 .lv .ed-layer[data-chosen='true'] {
   border-color: var(--accent-line);
 }
@@ -993,6 +1104,34 @@
   color: #ff8a80;
   font: 400 12px/1.3 var(--ui);
 }
+/* The match Replace changes, with its words either side, on a row of its own. */
+.lv .ed-find-where {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font: 400 12.5px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-find-where-n {
+  flex: none;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+}
+.lv .ed-find-where-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ed-find-where mark {
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--ed2-gold, #e6c58a);
+  color: #111;
+}
 .lv .ed-cue[data-match='true'] {
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -1195,6 +1334,197 @@
 }
 .lv .ed-music-reset:hover {
   text-decoration: underline;
+}
+/* A typed voice-over that could not be spoken: why, and Try again. */
+.lv .ed-voiceover-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv .ed-voiceover-failed small {
+  flex: 1;
+  color: var(--cut-red, #ff6b6b);
+}
+.lv .ed-voiceover-failed button {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+  font: 500 11.5px/1 var(--ui);
+  cursor: pointer;
+}
+/* Still being spoken: the lane's block breathes until its sound is ready. */
+.lv .ed2-music.ed2-voiceover[data-busy] {
+  min-width: 18px;
+  border-style: dashed;
+  animation: ed-voiceover-busy 1.4s ease-in-out infinite;
+}
+/* Could not be spoken: red, until it is tried again or removed. */
+.lv .ed2-music.ed2-voiceover[data-failed] {
+  min-width: 18px;
+  border-color: rgba(255, 107, 107, 0.7);
+  background: rgba(255, 107, 107, 0.14);
+  color: #ff6b6b;
+}
+@keyframes ed-voiceover-busy {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .ed2-music.ed2-voiceover[data-busy] {
+    animation: none;
+  }
+}
+/* The creator's voice-overs: one row each, its moment, length and tools, its level under. */
+.lv .ed-voiceovers header button[data-live] {
+  border-color: var(--bad, #d66);
+  color: var(--bad, #d66);
+}
+.lv .ed-voiceover-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .ed-voiceover {
+  display: grid;
+  gap: 6px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+.lv .ed-voiceover-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 12px/1 var(--ui);
+  color: var(--ink-4);
+}
+.lv .ed-voiceover-head span {
+  flex: 1;
+}
+.lv .ed-voiceover-head button {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-voiceover-head button:hover,
+.lv .ed-voiceover-words button:hover,
+.lv .ed-say-go button:not(.primary):hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+/* How many of the lines the voice has spoken, while it speaks them. */
+.lv .ed-voice-progress {
+  inline-size: 100%;
+  block-size: 4px;
+  margin-block: 6px 2px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--line);
+  accent-color: var(--accent);
+  appearance: none;
+}
+.lv .ed-voice-progress::-webkit-progress-bar {
+  border-radius: 2px;
+  background: var(--line);
+}
+.lv .ed-voice-progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--accent);
+  transition: inline-size 0.4s ease;
+}
+.lv .ed-voice-progress::-moz-progress-bar {
+  border-radius: 2px;
+  background: var(--accent);
+}
+/* A typed piece's words, under its row, with the way to say them again. */
+.lv .ed-voiceover-words {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lv .ed-voiceover-words p {
+  flex: 1;
+  margin: 0;
+  font: 400 13px/1.5 var(--ui);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.lv .ed-voiceover-words button,
+.lv .ed-say-go button:not(.primary) {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+/* Words being written to be spoken: the words, the voice, the pace, then speak. */
+.lv .ed-say {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  margin-block-end: 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+}
+.lv .ed-say textarea {
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 400 14px/1.5 var(--ui);
+  resize: vertical;
+}
+.lv .ed-say-voice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-say-voice .ed-sel {
+  flex: 1;
+  min-inline-size: 0;
+}
+.lv .ed-say-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .ed-say-go small {
+  flex: 1;
+  color: var(--ink-4);
+}
+.lv .ed-say small[data-bad] {
+  color: var(--bad, #d66);
+}
+/* In the Text panel, a voice-over's words: shown, not edited there. */
+.lv .ed-layer-said {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.lv .ed-layer-said span {
+  font: 400 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.lv .ed-layer-said small {
+  color: var(--ink-4);
 }
 
 .lv .chip.primary {
@@ -1673,6 +2003,27 @@
 .lv .ed-cue[data-live='true'] {
   border-color: var(--accent-line);
   background: var(--accent-soft);
+}
+/* A dub's line its voice is cut off in: red, playing or not, to find and fix. */
+.lv {
+  --cut-red: #ff6b6b;
+}
+.lv .ed-cue[data-unsaid='true'] {
+  border-color: rgba(255, 107, 107, 0.7);
+  background: rgba(255, 107, 107, 0.08);
+}
+.lv .ed-cue[data-unsaid='true'] .ed-n {
+  color: var(--cut-red);
+}
+.lv .ed-unsaid {
+  display: block;
+  margin-block-start: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 107, 107, 0.14);
+  color: var(--cut-red);
+  font: 600 9.5px/1.2 var(--ui);
+  white-space: nowrap;
 }
 
 .lv .ed-n {
@@ -2332,6 +2683,39 @@
   margin-top: -2px;
   font: 400 11px/1.4 var(--ui);
   color: var(--ink-4);
+}
+/* The lines "Generate again" will speak, as numbers to go to. */
+.lv .ed-unspoken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font: 400 11px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-unspoken > span {
+  margin-inline-end: 2px;
+}
+.lv .ed-unspoken button {
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font: 500 11px/1 var(--mono);
+  cursor: pointer;
+}
+.lv .ed-unspoken button:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+/* How many lines the voice is cut off in; the lines themselves are red in the list. */
+.lv .ed-cut-note {
+  display: block;
+  margin-block-start: 8px;
+  color: var(--cut-red);
 }
 @media (max-width: 720px) {
   .lv .ed-dub {
@@ -3020,7 +3404,9 @@
   --ed2-words: clamp(330px, 26.4vw, 400px);
   --ed2-inspect: clamp(300px, 22.2vw, 340px);
   --ed2-rail: 72px;
-  --ed2-time: 236px;
+  /* The creator's, once they drag its top edge; until then as tall as its lanes, measured
+     (`captions/height.ts`); a phone's stays `auto`. */
+  --ed2-time: var(--ed2-time-set, var(--ed2-time-fit, 236px));
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
@@ -3384,6 +3770,15 @@
 }
 .lv .ed2-words .ed-cue[data-live='true'] .ed-n {
   color: var(--ed2-gold);
+}
+/* A line the voice is cut off in: red here too, playing or not. */
+.lv .ed2-words .ed-cue[data-unsaid='true'],
+.lv .ed2-words .ed-cue[data-unsaid='true'][data-live='true'] {
+  background: rgba(255, 107, 107, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.7);
+}
+.lv .ed2-words .ed-cue[data-unsaid='true'] .ed-n {
+  color: var(--cut-red);
 }
 .lv .ed2-words .ed-cue-time {
   grid-column: 2;
@@ -4016,6 +4411,23 @@
   font: 500 12.5px/1.4 var(--ui);
   color: var(--ink-3);
 }
+/* A line its voice is cut off in: how long the voice needs, and the time to give it. */
+.lv .ed2-voice-room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 107, 107, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.45);
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--cut-red);
+}
+.lv .ed2-voice-room span {
+  flex: 1;
+  min-inline-size: 12em;
+}
 .lv .ed2-read i {
   width: 6px;
   height: 6px;
@@ -4243,6 +4655,35 @@
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
+/* The timeline's top edge, to drag: a band over the border, a pill on it when it is found. */
+.lv .ed2-time-grip {
+  position: absolute;
+  inset: -5px 0 auto;
+  z-index: 6;
+  height: 10px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.lv .ed2-time-grip::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  top: 3px;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateX(-50%);
+  transition: background 0.15s var(--ease);
+}
+.lv .ed2-time-grip:hover::after,
+.lv .ed2-time-grip:active::after,
+.lv .ed2-time-grip:focus-visible::after {
+  background: var(--ed2-gold);
+}
+.lv .ed2-time-grip:focus-visible {
+  outline: none;
+}
 .lv .ed2-time-bar {
   flex: none;
   display: grid;
@@ -4335,18 +4776,25 @@
   color: #ffb4a8;
 }
 
+/* The lanes scroll up and down under the bar when the timeline is shorter than they are — a
+   short window caps it (`TIME_MOST`), or it was dragged down — so the music lane and those
+   under it can always be reached. The names scroll with their lanes. */
 .lv .ed2-lanes {
   position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
+/* Over the ruler, inside the lanes: above them it was cut off once the lanes could scroll. */
 .lv .ed2-drag-time {
   position: absolute;
   top: 0;
   z-index: 8;
-  transform: translate(-50%, calc(-100% - 6px));
+  transform: translate(-50%, 2px);
   padding: 4px 8px;
   border-radius: 7px;
   background: rgba(14, 16, 26, 0.92);
@@ -4589,6 +5037,24 @@
 }
 .lv .ed2-music:hover {
   background: rgba(95, 211, 160, 0.2);
+}
+/* The creator's own voice: the music's bar, in its own colour, so the two are told apart. */
+.lv .ed2-music.ed2-voiceover {
+  padding-inline: 6px;
+  border-color: rgba(240, 177, 92, 0.45);
+  background: rgba(240, 177, 92, 0.16);
+  color: #f0b15c;
+}
+/* Frozen: a marker at its moment, wide enough to read and to grab, its text spilling over. */
+.lv .ed2-music.ed2-voiceover[data-frozen] {
+  min-width: 46px;
+  overflow: visible;
+  border-style: dashed;
+}
+.lv .ed2-music.ed2-voiceover:hover,
+.lv .ed2-music.ed2-voiceover[data-dragging] {
+  border-color: #f0b15c;
+  background: rgba(240, 177, 92, 0.28);
 }
 .lv .ed2-music[data-dragging] {
   cursor: grabbing;
@@ -5897,7 +6363,9 @@
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
-  height: max(600px, calc(100dvh - 280px));
+  /* To the window's bottom from where it starts (`--ed2-top`, measured by `useFillBelow`),
+     less a margin; the old 280 px guess is the fallback before it is measured. */
+  height: max(600px, calc(100dvh - var(--ed2-top, 280px) - 16px));
   margin-top: 14px;
   overflow: hidden;
   border-radius: var(--r-panel);
@@ -5948,6 +6416,10 @@
   .lv .ed-page > .ed2 {
     height: auto;
     overflow: visible;
+  }
+  /* The timeline is as tall as its lanes on a phone: nothing to drag. */
+  .lv .ed-page .ed2-time-grip {
+    display: none;
   }
 }
 .lv .ed-page .ed2-export {

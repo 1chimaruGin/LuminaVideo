@@ -105,7 +105,14 @@ def progress(record: dict[str, Any]) -> dict[str, Any]:
                 "error": step.get("error"),
             }
         )
-    return {"status": status, "error": record.get("error"), "steps": steps}
+    #: How far the running step is through its work, where it says (`speaking._telling`).
+    said = record.get(speaking.SAID) if status == Status.RUNNING.value else None
+    count = (
+        {"done": int(said.get("done", 0)), "of": int(said.get("of", 0))}
+        if isinstance(said, dict)
+        else {}
+    )
+    return {"status": status, "error": record.get("error"), "steps": steps, **count}
 
 
 def is_step(payload: dict[str, Any]) -> bool:
@@ -227,7 +234,9 @@ async def step(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             )
         status = Status.READY
 
-    _write(project, phase, {**now, "steps": steps, "status": status.value, "error": None})
+    #: The count of the step just finished is not the next one's.
+    record = {k: v for k, v in now.items() if k != speaking.SAID}
+    _write(project, phase, {**record, "steps": steps, "status": status.value, "error": None})
     await session.flush()
     log.info(
         "pipeline.step", project=str(project.id), phase=phase.value, stage=stage.value, last=last

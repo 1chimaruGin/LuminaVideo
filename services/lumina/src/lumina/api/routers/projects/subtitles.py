@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import HTTPException, Response, status
+from fastapi import HTTPException, Query, Response, status
 from sqlalchemy import select
 
 from lumina.api.deps import CurrentChannel, Session
@@ -21,6 +21,8 @@ from lumina.db.models import (
 from lumina.domain import sequence as edit
 from lumina.domain.recipes import spec
 from lumina.execution import stages, subtitles
+from lumina.execution.compose import captions as captions_mod
+from lumina.intelligence.languages import get_pack
 
 #: How each subtitle format goes out: its type, and the extension it is saved with.
 _SUBTITLE_FORMATS: dict[str, tuple[str, str]] = {
@@ -37,6 +39,7 @@ async def download_subtitles(
     channel: CurrentChannel,
     format: Literal["srt", "vtt", "txt"] = "srt",
     language: str | None = None,
+    rows: int = Query(default=2, ge=1, le=2),
 ) -> Response:
     """The words as a file — SRT, VTT, or plain text — in one language, timed to the video.
 
@@ -44,6 +47,11 @@ async def download_subtitles(
     where it plays in the export, and a line in a part cut away is not in the file. So the
     file goes next to the exported video on any platform and lines up with it. One language
     per file, because that is what platforms take; any burnt-in language, or the one spoken.
+
+    `rows=1` writes each line as one-row pieces (`captions.one_row`), cut where a reader
+    pauses and timed by their words. A row here is the script's reading norm (`line_chars`),
+    not the export's caption box: the player draws the file at its own size, and a file cut
+    to a phone's 9:16 box would flicker on a television.
     """
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
@@ -91,6 +99,16 @@ async def download_subtitles(
                 subtitles.Line(stages.line_for(scene, wanted, heard), at, at + scene.duration_ms)
             )
             at += scene.duration_ms
+
+    if rows == 1:
+        pack = get_pack(wanted)
+        lines = [
+            subtitles.Line(text, start_ms, end_ms)
+            for line in lines
+            for text, start_ms, end_ms in captions_mod.row_text(
+                line.text, line.start_ms, line.end_ms, pack
+            )
+        ]
 
     written = {"srt": subtitles.to_srt, "vtt": subtitles.to_vtt, "txt": subtitles.to_txt}[format]
     media, suffix = _SUBTITLE_FORMATS[format]

@@ -67,6 +67,7 @@ class ThaiPack:
         line_chars=35,
         ink_shift=0.075,
         serif_ink_shift=0.12,
+        row_em=0.59,
         bundled=True,
         script=((0x0E00, 0x0E7F),),
     )

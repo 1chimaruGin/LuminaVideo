@@ -234,8 +234,8 @@ async def test_the_voice_speaks_at_the_pace_chosen(tmp_path: Path) -> None:
         return loud * 10
 
     cue = [speak.Cue("line", 0, 3000)]
-    natural = heard_ms(await speak.place(cue, [tone], total_ms=3000))
-    doubled = heard_ms(await speak.place(cue, [tone], total_ms=3000, speed=2.0))
+    natural = heard_ms((await speak.place(cue, [tone], total_ms=3000))[0])
+    doubled = heard_ms((await speak.place(cue, [tone], total_ms=3000, speed=2.0))[0])
     assert 900 <= natural <= 1100, natural
     assert 400 <= doubled <= 600, doubled
 
@@ -312,14 +312,14 @@ async def test_the_voice_is_as_loud_as_set_and_never_wraps() -> None:
         )
 
     cue = [speak.Cue("line", 0, 1000)]
-    natural = await speak.place(cue, [tone(8000)], total_ms=1000)
-    half = await speak.place(cue, [tone(8000)], total_ms=1000, volume=0.5)
-    double = await speak.place(cue, [tone(8000)], total_ms=1000, volume=2.0)
+    natural, _ = await speak.place(cue, [tone(8000)], total_ms=1000)
+    half, _ = await speak.place(cue, [tone(8000)], total_ms=1000, volume=0.5)
+    double, _ = await speak.place(cue, [tone(8000)], total_ms=1000, volume=2.0)
     assert len(half) == len(natural) == len(double)
     assert abs(peak(half) - peak(natural) / 2) < 100
     assert abs(peak(double) - peak(natural) * 2) < 200
 
-    loud = await speak.place(cue, [tone(30000)], total_ms=1000, volume=2.0)
+    loud, _ = await speak.place(cue, [tone(30000)], total_ms=1000, volume=2.0)
     assert peak(loud) >= 32000, "turned up, a loud line reaches full scale"
 
 

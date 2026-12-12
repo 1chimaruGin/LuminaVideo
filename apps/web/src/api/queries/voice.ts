@@ -10,6 +10,7 @@ import type {
   ProjectOut,
   VoiceOut,
   VoiceCloneOut,
+  VoiceOverSayIn,
   VoicePriceOut,
 } from '@lumina/client'
 import {
@@ -19,6 +20,7 @@ import {
   channelRenameVoice,
   projectsChooseVoice,
   projectsGenerateVoice,
+  projectsSayVoiceover,
   projectsSetDubAudio,
   projectsVoices,
   projectsVoicePriceOf,
@@ -156,6 +158,35 @@ export function useSetDubAudio(projectId: string | null) {
     //: editor never heard the voice needed moving, and the speed seemed not to apply.
     onSuccess: (plan) => {
       if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+      //: A voice-over's words are a text layer the server keeps in step with it.
+      void qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/**
+ * Typed words to be spoken as a voice-over — a new piece, or one said again. Answers at once
+ * with the piece on the mix, marked with the job speaking it; the plan is asked again until
+ * the job has put its sound on (`usePlan`), and its words come on the picture as a text layer.
+ */
+export function useSayVoiceOver(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: VoiceOverSayIn) =>
+      as<PlanOut>(
+        (
+          await projectsSayVoiceover({
+            path: { project_id: projectId! },
+            body,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+      void qc.invalidateQueries({ queryKey: keys.projects })
+      void qc.invalidateQueries({ queryKey: ['credits'] })
     },
   })
 }

@@ -43,6 +43,7 @@ from lumina.api.schemas.editing import (
     CaptionCoverOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    CaptionPieceOut,
     CaptionsShownIn,
     ClipIn,
     DubAudio,
@@ -62,6 +63,8 @@ from lumina.api.schemas.editing import (
     TracksIn,
     Typeface,
     VideoOut,
+    VoiceOver,
+    VoiceOverSayIn,
 )
 from lumina.api.schemas.generate import (
     AdPriceOut,
@@ -158,6 +161,7 @@ __all__ = [
     "CaptionCoverOut",
     "CaptionLayoutOut",
     "CaptionLineOut",
+    "CaptionPieceOut",
     "CaptionsShownIn",
     "CastIn",
     "CastOut",
@@ -259,5 +263,7 @@ __all__ = [
     "VoiceCloneIn",
     "VoiceCloneOut",
     "VoiceOut",
+    "VoiceOver",
+    "VoiceOverSayIn",
     "VoicePriceOut",
 ]

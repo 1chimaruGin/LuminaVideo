@@ -294,7 +294,10 @@ export function PaceCard({
           {resetting ? 'Resetting…' : 'Reset pace'}
         </button>
       ) : null}
-      <small className="ed2-card-note">Fixing shortens wording and moves lines apart. Reset pace puts them back.</small>
+      <small className="ed2-card-note">
+        Fixing shortens wording and moves lines apart — and so does making a voice, with “Shorten lines too long to
+        say” on. Reset pace puts the words back.
+      </small>
     </section>
   )
 }

@@ -13,7 +13,7 @@ from typing import Any
 from lumina.db.base import sessionmaker_for
 from lumina.domain.jobs import STAGE_POOL, Pool, Stage
 from lumina.domain.recipes import RECIPES, Phase
-from lumina.execution import pipeline, respell, stages
+from lumina.execution import pipeline, respell, stages, voiceovers
 from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
 from lumina.execution.stages import drop, series, speaking
@@ -85,6 +85,7 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         Stage.SPEAK: stage_handler(pipeline.handler_or(stages.speak_lines)),
         Stage.MUSIC: stage_handler(stages.music),
         Stage.READ: stage_handler(stages.read_script),
+        Stage.VOICEOVER: stage_handler(voiceovers.say),
         Stage.PREVIEW: stage_handler(speaking.preview),
         Stage.SERIES: stage_handler(series.series),
         #: What a deleted project, split or account left behind — see `stages.drop`.

@@ -228,7 +228,10 @@ export function usePlan(projectId: string | null) {
     refetchInterval: (query) => {
       const plan = query.state.data as PlanOut | undefined
       const generates = plan?.recipe === 'explainer'
-      return plan?.scenes.some((s) => UNSETTLED.has(s.state) && (generates || s.state !== 'draft'))
+      //: A typed voice-over being spoken is put on the mix by a job (`useSayVoiceOver`).
+      const saying = plan?.dub_audio?.voiceovers?.some((p) => p.job)
+      return saying ||
+        plan?.scenes.some((s) => UNSETTLED.has(s.state) && (generates || s.state !== 'draft'))
         ? WHILE_WORKING
         : false
     },

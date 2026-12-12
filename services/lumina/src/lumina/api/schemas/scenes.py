@@ -255,6 +255,16 @@ class PlanOut(BaseModel):
     #: Zero when only timings changed — then it is placement alone, and the editor redoes it
     #: by itself so the voice follows the subtitles.
     voice_unspoken: int = 0
+    #: The scenes those lines are on, in order, so the editor can say which lines they are.
+    #: A line said twice with the same words is listed twice and counted once above.
+    voice_unspoken_lines: list[uuid.UUID] = Field(default_factory=list)
+    #: The lines the voice made could not say to the end — ended early so the line after is not
+    #: held back further (`speak.MOST_LATE_MS`), or by the end of the video — in order, so the
+    #: editor can list them to shorten or retime. Empty until a voice is made.
+    voice_cut_lines: list[uuid.UUID] = Field(default_factory=list)
+    #: How long the voice takes to say each of those lines, in milliseconds, by scene: the
+    #: time to give a line for it to be said whole.
+    voice_cut_needs: dict[uuid.UUID, int] = Field(default_factory=dict)
     #: How far "Shift all" has moved the track in total, so the editor can offer to reset it.
     shifted_ms: int = 0
     #: How the dub sits over the original sound. Defaults on every lane; only a dub reads it.

@@ -66,6 +66,11 @@ FADE_MS = 40
 #: correct forty milliseconds is audible work for an inaudible gain.
 SLACK_MS = 120
 
+#: How early a line too long for its room may start, into the quiet after the line before.
+#: A voice a few tenths of a second ahead of the mouth reads as natural; sped up or cut, the
+#: same line reads as a fault.
+LEAD_MS = 300
+
 #: How many lines one track retimes at once when the creator changed the voice's pace. Each
 #: is an ffmpeg process: a 274-line dub started 274 together, more than the render pool's
 #: one job at a time is meant to take.
@@ -340,11 +345,19 @@ async def as_pcm(data: bytes) -> bytes:
     return out
 
 
-async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
+#: Told how many of the lines asked for have been spoken so far, and of how many.
+Said = Callable[[int, int], Awaitable[None]]
+
+
+async def lines(
+    texts: list[str], *, language: str, voice: str, on_said: Said | None = None
+) -> list[bytes]:
     """Each text spoken, as raw PCM, in order — the part that costs quota.
 
     Apart from `place` so a caller can speak only the lines it has not heard before: a dub
-    edited in one line needs one line spoken, not the whole video again.
+    edited in one line needs one line spoken, not the whole video again. `on_said` hears of
+    each line as it is done, in whatever order they finish: a hundred lines at the engine's
+    pace is minutes, and the creator waiting should see them go by.
     """
     #: Paced, not merely bounded. The speech API's quota is counted in *requests per minute*
     #: and the free tier allows ten; a dub is one request per line, so a thirty-six line video
@@ -353,10 +366,37 @@ async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
     #: could not be prepared", which reads as a broken voice rather than as a quota.
     pace = _pace_for(language, voice)
 
-    async def one(text: str) -> bytes:
-        return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
+    done = 0
 
+    async def one(text: str) -> bytes:
+        nonlocal done
+        pcm = await _with_retry(lambda: say(text, language=language, voice=voice), pace)
+        done += 1
+        if on_said is not None:
+            await on_said(done, len(texts))
+        return pcm
+
+    if on_said is not None:
+        await on_said(0, len(texts))
     return list(await asyncio.gather(*(one(t) for t in texts)))
+
+
+#: Silence between two sentences of typed words.
+SCRIPT_GAP_MS = 250
+
+
+async def script(sentences: list[str], *, language: str, voice: str, speed: float = 1.0) -> bytes:
+    """Words a creator typed, read aloud as one piece of speech, as raw PCM: sentence by
+    sentence (`reading.sentences`) with a breath between, at `speed` times the natural pace,
+    pitch kept.
+
+    Sentence by sentence because an engine reads a long paragraph worse than its sentences,
+    and some refuse one past a length. Empty when there was nothing in it to say.
+    """
+    said = await lines(sentences, language=language, voice=voice)
+    gap = b"\0" * (WIDTH * _samples(SCRIPT_GAP_MS))
+    pcm = gap.join(p for p in said if p)
+    return await _atempo(pcm, speed) if pcm and speed != 1.0 else pcm
 
 
 async def place(
@@ -369,19 +409,49 @@ async def place(
     speed: float = 1.0,
     volume: float = 1.0,
     fill: bool = False,
-) -> bytes:
-    """Write each line's speech at its own timestamp into one silent track, as a WAV.
+) -> tuple[bytes, list[tuple[int, int]]]:
+    """Write each line's speech at its own timestamp into one silent track, as a WAV — and
+    say where each line ended up, start and end in milliseconds, for the captions to follow.
 
     No quota: the speech is already made. Building the buffer this way rather than with an
     ffmpeg filter graph is not a micro-optimisation: a 274-line video is 274 `adelay` filters
     and one `amix`, which is a command line long enough to hit the argument limit, and the
     arithmetic here is exact — a sample offset is an integer, not a rounded filter argument.
 
-    `speed` is the creator's pace for the whole voice, applied to every line before it is
-    fitted to its slot — pitch kept, so faster is not higher. A line that still runs long is
-    then sped up further, as before, or faded at the next line. With `fill`, a line that comes
-    in short is slowed toward its slot as well, as far as `MIN_TEMPO`.
+    `speed` is the creator's pace for the whole voice, applied to every line alike — pitch
+    kept, so faster is not higher. A dub keeps that one pace from the first line to the last
+    (`layout`): a line too long for its room starts a little early or moves the next one
+    later, and is never sped up — ended early only past `MOST_LATE_MS`. Squeezing each line
+    to its slot made a third of a Burmese episode run at up to 1.5x and cut the rest
+    mid-word (24 November) — a voice that changes speed from line to line sounds broken,
+    where one a beat behind does not.
+
+    With `fill` (`RecipeSpec.fills_windows`), every line is fitted to its window instead:
+    short ones slowed toward it as far as `MIN_TEMPO`, long ones sped up as far as
+    `MAX_TEMPO` and faded at the next line.
+
+    The lines may come in any order — a caller lists them by their place in the editor,
+    and a line added later is listed last wherever it is said — and the spans come back in
+    that same order. They are placed in the order they are said: placed in the editor's, a
+    line from minute seven listed after the last one was put after the end of the video and
+    never heard (26 November).
     """
+    said_in = sorted(range(len(cues)), key=lambda i: (cues[i].start_ms, i))
+    if said_in != list(range(len(cues))):
+        audio, placed = await place(
+            [cues[i] for i in said_in],
+            [clips[i] for i in said_in],
+            total_ms=total_ms,
+            language=language,
+            voice=voice,
+            speed=speed,
+            volume=volume,
+            fill=fill,
+        )
+        spans = [(0, 0)] * len(cues)
+        for at, i in enumerate(said_in):
+            spans[i] = placed[at]
+        return audio, spans
     if speed != 1.0:
         #: A few at a time, not every line at once — see `RETIME_AT_ONCE`.
         retiming = asyncio.Semaphore(RETIME_AT_ONCE)
@@ -392,12 +462,27 @@ async def place(
 
         clips = list(await asyncio.gather(*(retimed(c) for c in clips)))
     track = bytearray(_samples(total_ms) * WIDTH)
+    if not fill:
+        spans, cut, late = _steady(track, cues, clips, total_ms)
+        log.info(
+            "speak.dub",
+            lines=len(cues),
+            voice=voice,
+            language=language,
+            late=late,
+            cut=cut,
+        )
+        return wav(await _gain(bytes(track), volume)), spans
+    spans = []
     trimmed = 0
+    #: The fit speeds a line up only as far as the pace already chosen leaves: the two used to
+    #: multiply, and at 1.2x a line squeezed to fit came out at 1.8x (23 November).
+    most = max(1.0, MAX_TEMPO / speed)
 
     #: Each line's room is up to where the next one starts, never past it.
     #:
-    #: Speeding a clip up is capped at MAX_TEMPO, so a line can still come back longer than
-    #: its window. Writing it anyway used to run it into the next line's slot, where the next
+    #: Speeding a clip up is capped (`most`), so a line can still come back longer than its
+    #: window. Writing it anyway used to run it into the next line's slot, where the next
     #: clip then overwrote it — two voices colliding, the first cut off mid-word with a click
     #: at the join. A line that will not fit is faded out inside its own window instead: still
     #: a compromise, but one that sounds like a decision rather than a fault.
@@ -409,21 +494,100 @@ async def place(
             cues[i + 1].start_ms - cue.start_ms if i + 1 < len(cues) else total_ms - cue.start_ms
         )
         room_ms = max(0, room_ms)
-
-        fitted = await _fit(clip, room_ms, fill=fill)
         at = _samples(cue.start_ms) * WIDTH
         if at >= len(track):
+            spans.append((cue.start_ms, cue.start_ms))
             continue
-
+        fitted = await _fit(clip, room_ms, fill=fill, most=most)
         ceiling = min(at + _samples(room_ms) * WIDTH, len(track))
         if at + len(fitted) > ceiling:
             fitted = _faded(fitted[: ceiling - at])
             trimmed += 1
 
         track[at : at + len(fitted)] = fitted
+        spans.append((cue.start_ms, cue.start_ms + len(fitted) // WIDTH * 1000 // RATE))
 
-    log.info("speak.dub", lines=len(cues), voice=voice, language=language, trimmed=trimmed)
-    return wav(await _gain(bytes(track), volume))
+    log.info(
+        "speak.dub",
+        lines=len(cues),
+        voice=voice,
+        language=language,
+        trimmed=trimmed,
+        filled=True,
+    )
+    return wav(await _gain(bytes(track), volume)), spans
+
+
+#: The least quiet kept between one line and the next when a long line pushes the next one
+#: later: two lines run together with no breath between them sound like one.
+GAP_MS = 120
+
+#: A line starting this much after its own moment is counted as late in the log — the sign a
+#: line was left too long for its room, which shortening it (`stages.speaking`) is for.
+LATE_MS = 400
+
+#: The latest a line may start after its own moment. Past it the line before is ended
+#: (faded) to make way: the last resort, for a line nobody could shorten. Without a limit
+#: the delay has nowhere to go in fast dialogue — a Burmese episode whose long lines were
+#: left as they were drifted 30 s behind the picture on average, 80 s by the end
+#: (24 November).
+MOST_LATE_MS = 1000
+
+
+def layout(cues: list[Cue], lengths_ms: list[int], total_ms: int) -> list[tuple[int, int]]:
+    """Where each line is said at one steady pace: start and end in milliseconds.
+
+    A line starts at its own moment when it fits before the next line's. One too long starts
+    up to `LEAD_MS` early instead, never into the line before it; whatever is still over runs
+    on, and the next line waits for it with `GAP_MS` of quiet. The delay is soaked up by the
+    next pause long enough to hold it, and is never more than `MOST_LATE_MS`: a line that
+    would hold the next one back further is ended there. A line with no speech keeps its
+    moment and takes no time.
+    """
+    spans: list[tuple[int, int]] = []
+    free = 0
+    spoken = [i for i, length in enumerate(lengths_ms) if length > 0]
+    after = {i: spoken[n + 1] for n, i in enumerate(spoken[:-1])}
+    for i, (cue, length) in enumerate(zip(cues, lengths_ms, strict=True)):
+        if length <= 0:
+            spans.append((cue.start_ms, cue.start_ms))
+            continue
+        next_at = cues[i + 1].start_ms if i + 1 < len(cues) else total_ms
+        start = cue.start_ms
+        over = length - (next_at - start)
+        if over > 0:
+            start -= min(LEAD_MS, over)
+        start = min(max(start, free, 0), total_ms)
+        #: The next line said may start at most `MOST_LATE_MS` after its moment, so this one
+        #: ends a breath before that. Moving the next line later is how a creator gives this
+        #: one more time to be said in.
+        limit = cues[after[i]].start_ms + MOST_LATE_MS - GAP_MS if i in after else total_ms
+        end = min(start + length, max(start, limit), total_ms)
+        spans.append((start, end))
+        free = end + GAP_MS
+    return spans
+
+
+def _steady(
+    track: bytearray, cues: list[Cue], clips: list[bytes], total_ms: int
+) -> tuple[list[tuple[int, int]], int, int]:
+    """Every clip written where `layout` puts it, as it was spoken. Returns the spans, how
+    many lines the end of the video cut, and how many start late."""
+    lengths = [len(c) // WIDTH * 1000 // RATE for c in clips]
+    spans = layout(cues, lengths, total_ms)
+    cut = late = 0
+    for cue, clip, length, (start, end) in zip(cues, clips, lengths, spans, strict=True):
+        if end <= start:
+            continue
+        at = _samples(start) * WIDTH
+        piece = clip[: min(len(clip), _samples(end - start) * WIDTH, len(track) - at)]
+        if end - start < length:
+            piece = _faded(piece)
+            cut += 1
+        track[at : at + len(piece)] = piece
+        if start - cue.start_ms > LATE_MS:
+            late += 1
+    return spans, cut, late
 
 
 async def _gain(pcm: bytes, volume: float) -> bytes:
@@ -588,9 +752,9 @@ def _faded(pcm: bytes) -> bytes:
     return bytes(out)
 
 
-async def _fit(pcm: bytes, window_ms: int, *, fill: bool = False) -> bytes:
-    """Speed a clip up if it overruns its window, within reason — and with `fill`, slow one
-    that comes in short, within less.
+async def _fit(pcm: bytes, window_ms: int, *, fill: bool = False, most: float = MAX_TEMPO) -> bytes:
+    """Speed a clip up if it overruns its window, within reason (`most`) — and with `fill`,
+    slow one that comes in short, within less.
 
     A line that comes in long talks over the next one, which reads as a bug, so it is always
     sped up. One that comes in short leaves a gap: in a dub that reads as a pause the speaker
@@ -601,7 +765,7 @@ async def _fit(pcm: bytes, window_ms: int, *, fill: bool = False) -> bytes:
     if window_ms <= 0 or spoken_ms <= 0:
         return pcm
     if spoken_ms > window_ms + SLACK_MS:
-        return await _atempo(pcm, min(spoken_ms / window_ms, MAX_TEMPO))
+        return await _atempo(pcm, min(spoken_ms / window_ms, most))
     if fill and spoken_ms < window_ms - SLACK_MS:
         return await _atempo(pcm, max(spoken_ms / window_ms, MIN_TEMPO))
     return pcm
