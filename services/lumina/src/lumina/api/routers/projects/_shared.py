@@ -193,6 +193,16 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         if project is not None and spec(project.recipe).voice_editable
         else None
     )
+    unsaid = (
+        await dubtrack.cut_lines(session, project, plan.scenes)
+        if project is not None and voice_state
+        else []
+    )
+    unspoken = (
+        await dubtrack.unspoken_lines(session, project, plan.scenes)
+        if project is not None and voice_state == "stale"
+        else dubtrack.Unspoken(0, [])
+    )
     return PlanOut(
         id=plan.id,
         project_id=plan.project_id,
@@ -234,9 +244,8 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         dub_audio=DubAudio.of(project.dub_audio if project else None),
         voice_state=voice_state,
         shifted_ms=int(((plan.content or {}).get("shift") or {}).get("by") or 0),
-        voice_unspoken=(
-            await dubtrack.unspoken(session, project, plan.scenes)
-            if project is not None and voice_state == "stale"
-            else 0
-        ),
+        voice_unspoken=unspoken.count,
+        voice_unspoken_lines=unspoken.scenes,
+        voice_cut_lines=[scene for scene, _needs in unsaid],
+        voice_cut_needs=dict(unsaid),
     )

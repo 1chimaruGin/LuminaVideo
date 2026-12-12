@@ -15,7 +15,7 @@ from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
 from lumina.domain.ledger import EntryKind
 from lumina.domain.recipes import spec
-from lumina.execution import dubtrack
+from lumina.execution import dubtrack, speak
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import (
@@ -167,6 +167,14 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         dub_windows: dict[uuid.UUID | None, list[tuple[int, int]]] | None = (
             spoken if is_dub and mix.get("original", "under") != "off" else None
         )
+        #: The creator's own voice-overs (`api.schemas.DubAudio.voiceovers`), on a video that
+        #: plays its footage. Those that freeze the picture are heard in their hold, made last
+        #: (`ffmpeg.with_holds`); the rest over the video as it plays.
+        voiceovers = (
+            list(mix.get("voiceovers") or [])
+            if project is not None and spec(project.recipe).plays_edit
+            else []
+        )
         #: Where the voice speaks in the *finished* video, and how long that is — what music
         #: dips under and is cut to. Set once the edit is known, below.
         edit_windows: list[tuple[int, int]] = []
@@ -224,7 +232,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                         )
                 edit_ms += piece.out_ms - piece.in_ms
             edit_windows = ffmpeg.spoken_windows(edit_windows)
-            if cut.is_whole(source_id, length):
+            #: An untouched dub with voice-overs is cut as one piece, so its voice is in the
+            #: clip's sound and the voice-overs can go over both (below).
+            if cut.is_whole(source_id, length) and not (is_dub and voiceovers):
                 # Untouched: one pass, the reframe folded into the caption graph.
                 clips.append(source)
                 reframe = ffmpeg.place(size, framing, await unblur(source, source_id))
@@ -409,6 +419,25 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             and (await probed(source)).has_audio
             else None
         )
+        #: Cut clips always carry a track, silent if their upload had none.
+        has_sound = (
+            not (clips == [source] and source is not None) or (await probed(source)).has_audio
+        )
+        #: The voice-overs that play over the video: one track in the finished video's time,
+        #: laid over its sound — turned down to `under_voiceover` of its level under each
+        #: piece, a dub's voice with it, rather than silenced — and the music dipping under
+        #: them as under any voice. Not over a narration, whose voice is the whole sound.
+        floor = 0.0
+        holds: list[ffmpeg.Hold] = []
+        if audio is None and voiceovers:
+            holds = await _holds(ctx, [p for p in voiceovers if p.get("freeze")], work)
+            flowing = [p for p in voiceovers if not p.get("freeze")]
+            made = await _voiceover_track(ctx, flowing, work, span_ms) if flowing else None
+            if made is not None:
+                audio, said = made
+                keep_under = said if has_sound else None
+                floor = min(1.0, max(0.0, float(mix.get("under_voiceover", 0.2))))
+                edit_windows = ffmpeg.spoken_windows([*edit_windows, *said])
         #: Music, when the creator added some — on any lane: under a dub or a narration, or
         #: under a subtitled video's or a clip's own sound. Snapshotted with the render like
         #: everything else in `dub_audio`, wherever the finished video's length is known; it
@@ -441,11 +470,12 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             captions=overlay,
             keep_under=keep_under,
             fade_ms=fade_ms,
-            volume=original_volume,
+            #: The original's level under a voice laid over it: the creator's, on the untouched
+            #: upload; already applied to each cut clip as it was cut, so not again.
+            volume=original_volume if clips == [source] and source is not None else 1.0,
+            floor=floor,
             music=bed,
-            #: Cut clips always carry a track, silent if their upload had none.
-            has_sound=not (clips == [source] and source is not None)
-            or (await probed(source)).has_audio,
+            has_sound=has_sound,
             #: The untouched upload's own sound at the creator's level, where no voice goes
             #: over it. Cut clips were leveled as each was cut (`ffmpeg.cut`), so not twice.
             level=original_volume if clips == [source] and source is not None else 1.0,
@@ -453,6 +483,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             total_ms=span_ms,
             on_progress=_progress(payload.get("render_id"), *ENCODE_PROGRESS),
         )
+        #: Last, over the finished picture: each freeze stops it, captions and all.
+        out = await ffmpeg.with_holds(out, work / "held.mp4", holds, total_ms=span_ms)
         duration = await ffmpeg.probe_duration_ms(out)
         asset = await ctx.assets.put_path(
             out,
@@ -496,6 +528,68 @@ async def _has_purchased(ctx: Ctx, user_id: uuid.UUID) -> bool:
         )
     )
     return found is not None
+
+
+async def _voiceover_track(
+    ctx: Ctx, pieces: list[Any], work: Path, total_ms: int
+) -> tuple[Path, list[tuple[int, int]]] | None:
+    """The creator's voice-overs as one track as long as the video, each at its moment and
+    level — and where they are heard, merged as a dub's lines are. None when none is heard.
+
+    Decoded by ffmpeg whatever they came as: a recording in the editor is WebM in one browser
+    and MP4 in another. A piece that runs past the end of the video is cut there; one that
+    overlaps the piece before it is heard over its end, as dragging it there asked.
+    """
+    samples = total_ms * speak.RATE // 1000
+    track = bytearray(samples * speak.WIDTH)
+    said: list[tuple[int, int]] = []
+    for i, piece in enumerate(sorted(pieces, key=lambda p: int(p.get("at_ms", 0)))):
+        try:
+            asset_id = uuid.UUID(str(piece["asset_id"]))
+            at_ms = max(0, int(piece["at_ms"]))
+            volume = min(2.0, max(0.0, float(piece.get("volume", 1.0))))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if at_ms >= total_ms:
+            continue
+        source = work / f"voiceover-{i}"
+        await ctx.assets.save_to(asset_id, source)
+        pcm = work / f"voiceover-{i}.pcm"
+        await ffmpeg.run(
+            *("-i", str(source), "-af", f"volume={volume:.3f}"),
+            *("-f", "s16le", "-ar", str(speak.RATE), "-ac", "1", str(pcm)),
+        )
+        start = at_ms * speak.RATE // 1000 * speak.WIDTH
+        sound = pcm.read_bytes()[: len(track) - start]
+        if not sound:
+            continue
+        track[start : start + len(sound)] = sound
+        said.append((at_ms, at_ms + len(sound) // speak.WIDTH * 1000 // speak.RATE))
+    if not said:
+        return None
+    out = work / "voiceovers.wav"
+    out.write_bytes(speak.wav(bytes(track)))
+    return out, ffmpeg.spoken_windows(said)
+
+
+async def _holds(ctx: Ctx, pieces: list[Any], work: Path) -> list[ffmpeg.Hold]:
+    """The voice-overs that freeze the picture, as holds: each at its moment, as long as the
+    recording measures — not as the setting says, so the picture waits exactly as long as
+    the voice."""
+    holds: list[ffmpeg.Hold] = []
+    for i, piece in enumerate(pieces):
+        try:
+            asset_id = uuid.UUID(str(piece["asset_id"]))
+            at_ms = max(0, int(piece["at_ms"]))
+            volume = min(2.0, max(0.0, float(piece.get("volume", 1.0))))
+        except (KeyError, TypeError, ValueError):
+            continue
+        voice = work / f"held-voice-{i}"
+        await ctx.assets.save_to(asset_id, voice)
+        ms = await ffmpeg.probe_duration_ms(voice)
+        if ms > 0:
+            holds.append(ffmpeg.Hold(at_ms, ms, voice, volume))
+    return holds
 
 
 async def _watermark(ctx: Ctx, project: Project | None, work: Path) -> Path | None:

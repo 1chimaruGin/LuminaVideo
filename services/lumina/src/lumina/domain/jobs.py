@@ -46,6 +46,8 @@ class Stage(StrEnum):
     MUSIC = "music"
     #: A script read aloud in the Voice studio, sentence by sentence — see `stages.read_script`.
     READ = "read"
+    #: Typed words spoken as a voice-over in the editor — see `execution.voiceovers.say`.
+    VOICEOVER = "voiceover"
     #: A dub spoken so a voice can be heard before it is chosen — see `stages.speaking.preview`.
     #: Beside the work, like `PROXY`: free, and kept for the voice phase to reuse. Speaks the
     #: lines, as `SPEAK` does, and is followed by `AUDITION`.
@@ -97,6 +99,7 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.PROXY: Pool.CPU_RENDER,  # ffmpeg
     Stage.MUSIC: Pool.LIGHT,  # a model call
     Stage.READ: Pool.LIGHT,  # a request per sentence to a speech engine
+    Stage.VOICEOVER: Pool.LIGHT,  # likewise
     Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
     Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
     Stage.SERIES: Pool.LIGHT,  # model and provider calls

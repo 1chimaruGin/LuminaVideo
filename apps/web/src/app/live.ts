@@ -64,6 +64,10 @@ export type Seed = {
   reused?: { assetId: string; title: string; length: string }
 }
 
+//: One empty list for every render, so the voice panel is not redrawn for a new `[]`.
+const NO_LINES: readonly string[] = []
+const NO_NEEDS: Readonly<Record<string, number>> = {}
+
 export function useLiveStudio() {
   const nav = useNavigation()
   const { screen, setScreen, projectId, setProjectId, go, back } = nav
@@ -384,6 +388,12 @@ export function useLiveStudio() {
     cast: plan.data?.cast ?? [],
     //: Lines a manual "Generate again" would speak. Zero: only timing moved, and it follows.
     voiceUnspoken: plan.data?.voice_unspoken ?? 0,
+    //: Which they are: the scenes they are on, in order, so the voice panel can name them.
+    voiceUnspokenLines: plan.data?.voice_unspoken_lines ?? NO_LINES,
+    //: The lines the voice made could not say to the end in their time, to review and fix.
+    voiceCutLines: plan.data?.voice_cut_lines ?? NO_LINES,
+    //: How long the voice takes to say each of them, in ms, by scene: the time to give it.
+    voiceCutNeeds: plan.data?.voice_cut_needs ?? NO_NEEDS,
     //: "Words" opens the script so far — the lines as heard or written, with "Check the words"
     //: below them — for a project that has a plan to show.
     stepLinks:

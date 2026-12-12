@@ -60,6 +60,7 @@ export {
   useChooseVoice,
   useGenerateVoice,
   useSetDubAudio,
+  useSayVoiceOver,
   useMyVoice,
   useMakeVoice,
   useRenameVoice,

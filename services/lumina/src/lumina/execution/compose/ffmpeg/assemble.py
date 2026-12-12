@@ -22,6 +22,7 @@ async def stitch(
     keep_under: list[tuple[int, int]] | None = None,
     fade_ms: int = DUB_FADE_MS,
     volume: float = 1.0,
+    floor: float = 0.0,
     music: MusicBed | None = None,
     has_sound: bool = True,
     level: float = 1.0,
@@ -37,7 +38,8 @@ async def stitch(
     in `dub_under`.) Only for clips that have not had it applied as they were cut.
 
     With `keep_under`, the narration is a dub: the clips' own sound stays, silenced only in
-    those windows (`dub_under`), instead of being replaced by it. With `music`, background
+    those windows (`dub_under`), instead of being replaced by it — or turned down to `floor`
+    of its level there, under the creator's own voice-overs. With `music`, background
     music goes under whatever the video sounds like (`music_bed`); `has_sound` says whether
     the clips carry any sound of their own for it to go under.
 
@@ -69,7 +71,13 @@ async def stitch(
     voice_index = caption_inputs.count("-i") + 1
     under = (
         dub_under(
-            "0:a", f"{voice_index}:a", "aout", keep_under or [], fade_ms=fade_ms, volume=volume
+            "0:a",
+            f"{voice_index}:a",
+            "aout",
+            keep_under or [],
+            fade_ms=fade_ms,
+            volume=volume,
+            floor=floor,
         )
         if mixed
         else ""

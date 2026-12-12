@@ -27,6 +27,7 @@ const STAGE_LABEL: Record<string, string> = {
   plan: 'Planning',
   generate: 'Picture',
   speak: 'Speaking the lines',
+  voiceover: 'Speaking your voice-over',
   voice: 'Voice',
   preview: 'Speaking the preview',
   audition: 'Voice preview',

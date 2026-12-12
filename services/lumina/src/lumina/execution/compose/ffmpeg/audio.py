@@ -119,8 +119,11 @@ def dub_under(
     offset_ms: int = 0,
     fade_ms: int = DUB_FADE_MS,
     volume: float = 1.0,
+    floor: float = 0.0,
 ) -> str:
-    """Lay a dub over the original sound, silencing the original only while the dub speaks.
+    """Lay a dub over the original sound, silencing the original only while the dub speaks —
+    or, with `floor`, turning it down to that share of its level, as under the creator's own
+    voice-overs, where the drama is meant to go on being heard beneath them.
 
     The original is not the enemy: it carries the music, the room, the laugh, the line nobody
     translated. Replacing it wholesale with the dub — what this did before — left a video that
@@ -135,7 +138,7 @@ def dub_under(
     shifted = [(a - offset_ms, b - offset_ms) for a, b in windows if b + fade_ms > offset_ms]
     if shifted and fade_ms <= 0:
         when = "+".join(f"between(t,{max(0, a) / 1000:.3f},{b / 1000:.3f})" for a, b in shifted)
-        quieted = f"[{original}]{level}volume=0:enable='{when}'[dubbed_under]"
+        quieted = f"[{original}]{level}volume={floor:.3f}:enable='{when}'[dubbed_under]"
     elif shifted:
         #: Faded rather than switched: the original falls away over the breath before a line
         #: and comes back over the one after, never inside it — so it does not sit under the
@@ -143,6 +146,8 @@ def dub_under(
         #: outside its fades, 0 inside it, a straight ramp between; the windows are merged
         #: further apart than two fades, so multiplying them is the same as taking the least.
         gain = _spoken_gain(shifted, fade_ms)
+        if floor > 0:
+            gain = f"{floor:.3f}+{1 - floor:.3f}*({gain})"
         #: Small frames, so the ramp is evaluated every 5ms rather than every ~21ms default
         #: frame: a fade in five steps is audible as steps.
         quieted = f"[{original}]{level}asetnsamples=n=240,volume='{gain}':eval=frame[dubbed_under]"

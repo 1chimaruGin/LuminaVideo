@@ -72,6 +72,7 @@ import { CutLine, Insert, Row } from './captions/Row'
 import {
   ClipLane,
   MusicLane,
+  VoiceOverLane,
   type MusicPlacement,
   Now,
   STEP_NAME,
@@ -79,7 +80,7 @@ import {
   Timeline,
   placementOf,
 } from './captions/Timeline'
-import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './captions/audio'
+import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel, useVoiceOvers } from './captions/audio'
 import { useHistory } from './captions/history'
 import { useBackdrop, useFraming } from './captions/framing'
 import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './captions/inspector'
@@ -97,13 +98,17 @@ import {
   burntIn,
   clipAt,
   inside,
+  lineCeiling,
   lineIn,
+  mergeWindows,
   onFrame,
   onPicture,
   placeIn,
   placedIn,
   placedOf,
+  PUSHED_LEAST_MS,
   rushedAt,
+  voiceOverWindows,
 } from './captions/model'
 import {
   BackgroundPanel,
@@ -437,6 +442,22 @@ export function Captions({ s }: { s: Studio }) {
   const beatOf = useMemo(() => new Map(s.scenes.map((b) => [b.id, b])), [s.scenes])
   //: The lanes whose voice is generated from editable lines, and shown and controlled here.
   const voiced = dubbing || narrating
+  /*
+   * On a dub, a line's end can be taken past the next line's start: the next line is pushed
+   * along — its start moved, its end kept — rather than the end stopping there. The voice is
+   * placed from the next line's moment (`speak.layout`), so this is how a line cut short is
+   * given the time to be said whole; the voice follows by itself, for nothing.
+   */
+  const retimeLine = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
+    const at = cues.findIndex((c) => c.id === id)
+    const next = dubbing && at >= 0 ? cues[at + 1] : undefined
+    const end = startMs + durationMs
+    if (next && end > next.startMs) retimeCue(next.id, end, Math.max(PUSHED_LEAST_MS, next.endMs - end))
+    retimeCue(id, startMs, durationMs, onFail)
+  }
+  //: A dub's lines its voice is cut off in, marked red in the list to review and fix. One
+  //: reworded or retimed since drops off by itself (`dubtrack.cut_lines`); the rest stay.
+  const cutLines = useMemo(() => new Set(s.voiceCutLines), [s.voiceCutLines])
   /** The scene whose line is on screen — its picture is what the frame should show. */
   const beat = useMemo(() => s.scenes.find((x) => x.id === live?.id) ?? null, [s.scenes, live])
   const plate = useRef<HTMLVideoElement>(null)
@@ -557,13 +578,35 @@ export function Captions({ s }: { s: Studio }) {
     }
     return out
   }, [voiced, cues, s.scenes])
+  //: The creator's own voice-overs (`useVoiceOvers`), on any video with footage of its own: a
+  //: subtitled one, or a dub — whose voice goes down under them with the video's sound, as it
+  //: does in the export. Not a narration, which is its voice from start to end.
+  const voiceOverEl = useRef<HTMLAudioElement>(null)
+  const voicesOver = !narrating
+  useVoiceOvers(voiceOverEl, video, {
+    pieces: s.dubAudio.voiceovers,
+    clock: musicClock,
+    floor: s.dubAudio.under_voiceover,
+    total: duration,
+    on: voicesOver,
+    also: [speech],
+  })
+  //: The music dips under any voice: the dub's or narration's lines, and the creator's own.
+  const underVoice = useMemo(
+    () =>
+      mergeWindows([
+        ...voicedWindows,
+        ...(voicesOver ? voiceOverWindows(s.dubAudio.voiceovers, duration) : []),
+      ]),
+    [voicesOver, voicedWindows, s.dubAudio.voiceovers, duration],
+  )
   const musicEl = useRef<HTMLAudioElement>(null)
   const musicProblem = useMusicTrack(musicEl, {
     //: Any lane's: under a voice, or under the video's own sound.
     music: s.dubAudio.music,
     clock: musicClock,
     total: duration,
-    windows: voicedWindows,
+    windows: underVoice,
   })
   const dub = useDubTrack(video, speech, {
     spoken: spokenWindows,
@@ -824,7 +867,7 @@ export function Captions({ s }: { s: Studio }) {
     seek,
     flip,
     text: s.setCaptionText,
-    retime: retimeCue,
+    retime: retimeLine,
     keep: (term: string) => s.setGlossary([...s.glossary, term]),
     name: s.rememberName,
     remove: s.removeScene,
@@ -834,7 +877,7 @@ export function Captions({ s }: { s: Studio }) {
     seek,
     flip,
     text: s.setCaptionText,
-    retime: retimeCue,
+    retime: retimeLine,
     keep: (term: string) => s.setGlossary([...s.glossary, term]),
     name: s.rememberName,
     remove: s.removeScene,
@@ -1157,7 +1200,8 @@ export function Captions({ s }: { s: Studio }) {
   ]
 
   //: The line the inspector is about, and its In and Out as last set there.
-  const { focus, focusAt, focusIn, focusOut, stepFocus } = useLineFocus(cues, live, head, retimeCue)
+  //: In and Out push the next line along on a dub, as the row's timing does (`retimeLine`).
+  const { focus, focusAt, focusIn, focusOut, stepFocus } = useLineFocus(cues, live, head, retimeLine)
   const focusText = focus ? burntIn(focus, tracks[0]) : ''
   const focusSecs = focus ? Math.max(0.001, (focus.endMs - focus.startMs) / 1000) : 1
   const focusRate = Math.round(focusText.trim().length / focusSecs)
@@ -1463,7 +1507,8 @@ export function Captions({ s }: { s: Studio }) {
                     live={live?.id === cue.id}
                     // A cue may not run past the one after it: burnt-in captions cannot overlap,
                     // so the second would be drawn on top of the first.
-                    ceiling={cues[i + 1]?.startMs ?? duration}
+                    //: On a dub it may push the next line along, which keeps a little of itself.
+                    ceiling={lineCeiling(cues, i, duration, dubbing)}
                     floor={cues[i - 1]?.endMs ?? 0}
                     onSeek={() => rowActs.current.seek(inside(cue.startMs, cue.endMs))}
                     onPeek={(ms) => rowActs.current.seek(ms)}
@@ -1491,6 +1536,7 @@ export function Captions({ s }: { s: Studio }) {
                     saidHidden={written || (showSource && !reference)}
                     onWord={(id, how) => wordActs.current.pick(id, how)}
                     onHear={(id) => wordActs.current.seekWord(id)}
+                    unsaid={cutLines.has(cue.sceneId)}
                   />
                   ) : (
                     <CutLine key={sceneId} words={tokens.get(sceneId) ?? []} />
@@ -1610,6 +1656,8 @@ export function Captions({ s }: { s: Studio }) {
                   {/* The background music, played under the dub — see `useMusicTrack`. */}
                   {/* Its fetch mode is set with its source, in `useMusicTrack`. */}
                   <audio ref={musicEl} hidden preload="auto" />
+                  {/* The creator's own voice-overs — see `useVoiceOvers`. */}
+                  <audio ref={voiceOverEl} hidden preload="auto" />
 
                   {narrating ? (
                     <div
@@ -1932,10 +1980,15 @@ export function Captions({ s }: { s: Studio }) {
                       s={s}
                       lines={cues.length}
                       lastEndMs={cues.at(-1)?.endMs ?? 0}
+                      cues={cues}
                       voiced={voiced}
                       dubbing={dubbing}
                       narrating={narrating}
                       recapping={recapping}
+                      onGoToLine={(cue) => {
+                        seek(inside(cue.startMs, cue.endMs))
+                        openPane('line')
+                      }}
                     />
                   ) : null}
                   {pane === 'audio' ? (
@@ -1946,6 +1999,8 @@ export function Captions({ s }: { s: Studio }) {
                       voiced={voiced}
                       musicProblem={musicProblem}
                       onPlaceMusic={placeMusic}
+                      playhead={() => musicClock.current.now()}
+                      onSeek={(ms) => seek(ms)}
                     />
                   ) : null}
                   {pane === 'text' ? (
@@ -1959,7 +2014,19 @@ export function Captions({ s }: { s: Studio }) {
                       onChoose={chooseLayer}
                       onAdd={addLayer}
                       onPatch={patchLayer}
-                      onRemove={(id) => editLayers(layers.filter((l) => l.id !== id))}
+                      onRemove={(id) => {
+                        //: A voice-over's words go by hiding them on the piece: the server
+                        //: keeps its layer while the piece shows them.
+                        const of = layers.find((l) => l.id === id)?.voiceover
+                        if (of)
+                          s.setDubAudio({
+                            ...s.dubAudio,
+                            voiceovers: s.dubAudio.voiceovers.map((p) =>
+                              p.id === of ? { ...p, show_text: false } : p,
+                            ),
+                          })
+                        editLayers(layers.filter((l) => l.id !== id))
+                      }}
                       titles={s.titles}
                       onSaveTitle={s.saveTitle}
                       onUseTitle={placeTitle}
@@ -2137,6 +2204,42 @@ export function Captions({ s }: { s: Studio }) {
                       </button>
                     ),
                   },
+                  //: The creator's own voice-overs, on any video with footage of its own.
+                  ...(voicesOver
+                    ? [
+                        {
+                          id: 'voiceovers',
+                          label: 'Your voice',
+                          off: !s.dubAudio.voiceovers.length,
+                          title: 'Your voice over the video — drag a piece to move it',
+                          onLabel: () => openPane('audio'),
+                          node: s.dubAudio.voiceovers.length ? (
+                            <VoiceOverLane
+                              pieces={s.dubAudio.voiceovers}
+                              total={duration}
+                              onSeek={seek}
+                              onMove={(id, at_ms) =>
+                                s.setDubAudio({
+                                  ...s.dubAudio,
+                                  voiceovers: s.dubAudio.voiceovers.map((p) =>
+                                    p.id === id ? { ...p, at_ms } : p,
+                                  ),
+                                })
+                              }
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="ed2-lane-ask"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => goTo('audio')}
+                            >
+                              + Add your voice
+                            </button>
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
               <span className="ed2-mini-clock">

@@ -1595,11 +1595,17 @@ export function TextLayers({
               ×
             </button>
           </div>
-          <LayerText
-            text={l.text ?? ''}
-            onText={(text) => onPatch(l.id, { text })}
-          />
-          <div className="ed-layer-time ed-time-tight">
+          {/* A voice-over's words: what it says and when, both the piece's — only the look
+              and the place are set here. */}
+          {l.voiceover ? (
+            <p className="ed-layer-said">
+              <span>{l.text}</span>
+              <small>Your voice-over’s words, shown while it is heard. Change them in Audio → Your voice.</small>
+            </p>
+          ) : (
+            <LayerText text={l.text ?? ''} onText={(text) => onPatch(l.id, { text })} />
+          )}
+          <div className="ed-layer-time ed-time-tight" hidden={Boolean(l.voiceover)}>
             {/* The arrow is held to the end, so a range that breaks reads start, then "→ end". */}
             <span>
               {formatPosition(l.start_ms ?? 0, true)} →{' '}
